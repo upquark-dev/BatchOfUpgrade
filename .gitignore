@@ -20,3 +20,7 @@ BatchOfUpgrade*.bat
 
 # Local environment
 .env
+
+# Internal agent conventions - kept on this machine only, not published.
+# The file still applies to every agent that works in this directory.
+AGENTS.md

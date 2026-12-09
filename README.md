@@ -198,7 +198,6 @@ app/                  Electron 桌面版（当前交付形态）
 src/                  legacy Python + Tkinter 版（保留，不加新功能）
 web/                  早期的网页 UI（已被桌面版取代）
 tests/                legacy pytest 判据
-AGENTS.md             跨工具 AI 编程代理约定（改代码前请先读）
 ```
 
 ## 许可
