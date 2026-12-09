@@ -310,12 +310,67 @@ function step4_generated() {
   check(fs.existsSync(path.join(ASSETS, 'icon.ico')), 'icon.ico is (re)generated');
 }
 
+/**
+ * The version resource of the shipped executable.
+ *
+ * Electron's binary identifies itself as "Electron" by "GitHub, Inc." - the
+ * green build must not do that, and its version must be the one declared in
+ * package.json.
+ */
+function step5_version() {
+  console.log('[5/5] the executable identifies itself correctly');
+  if (!fs.existsSync(GREEN_EXE)) {
+    check(false, 'the green build exists', 'missing - run "npm run package" first');
+    return;
+  }
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8'));
+  let list;
+  try {
+    const exe = ResEdit.NtExecutable.from(fs.readFileSync(GREEN_EXE), { ignoreCert: true });
+    const res = ResEdit.NtExecutableResource.from(exe);
+    list = ResEdit.Resource.VersionInfo.fromEntries(res.entries);
+  } catch (err) {
+    check(false, 'the version resource can be read', err.message);
+    return;
+  }
+
+  check(list.length > 0, 'the executable has a version resource');
+  if (!list.length) return;
+  const vi = list[0];
+  const fixed = vi.fixedInfo;
+  const fileVersion = `${fixed.fileVersionMS >> 16}.${fixed.fileVersionMS & 0xffff}.${
+    (fixed.fileVersionLS >> 16) & 0xffff
+  }.${fixed.fileVersionLS & 0xffff}`;
+
+  check(
+    fileVersion.startsWith(pkg.version),
+    'the file version matches package.json',
+    `${fileVersion} vs ${pkg.version}`,
+  );
+
+  const languages = vi.getAvailableLanguages();
+  check(languages.length > 0, 'the version resource has languages');
+  for (const language of languages) {
+    const values = vi.getStringValues(language);
+    check(values.ProductName === pkg.productName, 'the product name is ours', values.ProductName);
+    check(
+      values.OriginalFilename === `${pkg.productName}.exe`,
+      'the original file name is ours',
+      values.OriginalFilename,
+    );
+    check(!/electron/i.test(values.ProductName || ''), 'it does not claim to be Electron', values.ProductName);
+    check(!/github/i.test(values.CompanyName || ''), 'the company is not "GitHub, Inc."', values.CompanyName);
+  }
+}
+
 async function main() {
   console.log('BatchOfUpgrade · icon judge');
   step1_assets();
   step2_exeResources();
   await step3_windowIcon();
   step4_generated();
+  step5_version();
 
   console.log('');
   if (failures) {

@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { embedIcon } from './embed-icon.mjs';
+import { readExeMeta, setExeVersion } from './set-exe-version.mjs';
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT_ROOT = path.resolve(APP_DIR, '..');
@@ -185,10 +186,11 @@ function assemble(target) {
     'utf8',
   );
 
-  // 3. the executable gets the product name and our own icon
+  // 3. the executable gets the product name, our own icon and our version
   const exe = path.join(target, `${APP_NAME}.exe`);
   fs.renameSync(path.join(target, 'electron.exe'), exe);
   writeIcon(exe);
+  writeVersion(exe);
   fs.writeFileSync(path.join(target, '说明.txt'), README, 'utf8');
   return true;
 }
@@ -212,6 +214,24 @@ function writeIcon(exe) {
     console.log(`      icon embedded (${result.replaced} sizes)`);
   } catch (err) {
     console.error(`ABORT: cannot embed the icon - ${err.message}`);
+    process.exit(1);
+  }
+}
+
+/**
+ * Write the product version into the executable's version resource.
+ *
+ * Electron's binary says ProductName = "Electron", CompanyName = "GitHub, Inc."
+ * and FileVersion = 44.4.5 - without this the green build identifies itself
+ * as somebody else's product in Explorer's property dialog.
+ */
+function writeVersion(exe) {
+  const meta = readExeMeta();
+  try {
+    setExeVersion(exe, meta);
+    console.log(`      version ${meta.version} (${meta.productName})`);
+  } catch (err) {
+    console.error(`ABORT: cannot write the version - ${err.message}`);
     process.exit(1);
   }
 }
