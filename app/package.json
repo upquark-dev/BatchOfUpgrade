@@ -1,7 +1,7 @@
 {
   "name": "batchofupgrade",
   "productName": "BatchOfUpgrade",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "BatchOfUpgrade - 软件升级脚本生成器（扫描 winget 可升级项并生成升级批处理）",
   "author": "BatchOfUpgrade",
