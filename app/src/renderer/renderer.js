@@ -503,6 +503,23 @@ function updateOutHint() {
     `（另存为对话框的默认名；每个来源一个脚本：${names.winget} / ${names.npm} / ${names.pip}）`;
 }
 
+/**
+ * The page title (and with it the window title) carries the version of the
+ * running build.
+ *
+ * The renderer has no node access, so it cannot read the version itself: the
+ * main process hands over the finished title. Writing document.title updates
+ * the title of the BrowserWindow as well.
+ */
+async function applyTitle() {
+  try {
+    const meta = await api.meta();
+    if (meta && meta.title) document.title = meta.title;
+  } catch {
+    /* keep the static title from index.html */
+  }
+}
+
 async function doPreview() {
   if (!totalChecked()) {
     els.status.textContent = '请先勾选至少一个软件';
@@ -714,4 +731,5 @@ api.onUpgradeEvent(onUpgradeEvent);
 
 switchTab('winget');
 updateOutHint();
+applyTitle();
 scanWinget();

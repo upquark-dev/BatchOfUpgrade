@@ -3,7 +3,7 @@
  *
  * Launches the packaged green build, drives the real renderer over CDP, and
  * proves three things:
- *   1. clicking 生成脚本 opens the native Windows save dialog;
+ *   1. clicking 生成批处理脚本 opens the native Windows save dialog;
  *   2. cancelling it writes nothing and the UI says 已取消，未生成文件;
  *   3. confirming it writes the scripts into the directory the user picked,
  *      named after the base name derived from the file name they typed

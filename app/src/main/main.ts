@@ -24,6 +24,7 @@ import { validateMode } from './commands.js';
 import { buildRunItems, createRunController, runItems, type RunController, type RunItem } from './runner.js';
 import { SOURCE_KINDS, findPipIndex, PIP_INDEXES, type Package, type PythonEnv, type SourceKind } from './packages.js';
 import { deriveBaseName, assetPath, resolveAppRoot, resolveUserPath } from './paths.js';
+import { windowTitle } from './title.js';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -84,7 +85,8 @@ function createWindow(): void {
     height: 640,
     minWidth: 760,
     minHeight: 480,
-    title: 'BatchOfUpgrade · 升级脚本生成器',
+    // The title carries the version of the running build (app/package.json).
+    title: windowTitle(app.getVersion()),
     backgroundColor: '#f4f5f7',
     // On Windows an .ico gives the best result (task bar, title bar, Alt-Tab).
     // The file ships next to the app: <appRoot>/assets/icon.ico
@@ -317,7 +319,14 @@ function registerIpc(): void {
     return { canceled: true };
   });
 
-  ipcMain.handle('meta', () => ({ outputRoot: outputRoot() }));
+  // The renderer may not know the version (it has no node access), so the
+  // main process hands over the finished title - the document title and the
+  // window title then always carry the same version.
+  ipcMain.handle('meta', () => ({
+    outputRoot: outputRoot(),
+    version: app.getVersion(),
+    title: windowTitle(app.getVersion()),
+  }));
 }
 
 app.whenReady().then(() => {

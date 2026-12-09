@@ -4,8 +4,8 @@
  * The renderer runs sandboxed with context isolation, so it has no access to
  * node APIs. Only these calls are exposed - the renderer can ask for a scan of
  * any source, ask for a preview, ask for a .bat to be written, open the output
- * folder and read the output root. No filesystem, no child_process, no
- * arbitrary IPC.
+ * folder and read the output root together with the version of the running
+ * build. No filesystem, no child_process, no arbitrary IPC.
  *
  * The in-app upgrade is exposed in three small pieces: the confirmation (the
  * main process shows the native dialog), the start, the stop - and the events
