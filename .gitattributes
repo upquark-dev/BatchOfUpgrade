@@ -1,0 +1,12 @@
+# 换行策略：仓库内统一存 LF，检出时按类型还原。
+# 依据 AGENTS.md 一节：Python / Markdown / JSON / YAML 用 LF；Windows 批处理可用 CRLF。
+* text=auto eol=lf
+
+# Windows 批处理必须 CRLF，否则 cmd.exe 可能解析异常
+*.bat text eol=crlf
+
+# 二进制，不做换行转换
+*.png binary
+*.ico binary
+*.exe binary
+*.dll binary

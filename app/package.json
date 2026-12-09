@@ -1,0 +1,31 @@
+{
+  "name": "batchofupgrade",
+  "productName": "BatchOfUpgrade",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BatchOfUpgrade - 软件升级脚本生成器（扫描 winget 可升级项并生成升级批处理）",
+  "author": "BatchOfUpgrade",
+  "main": "out/src/main/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "npm run build && electron .",
+    "test": "npm run build && node --test out/test",
+    "build:icons": "node scripts/build-icons.mjs",
+    "verify:dialog": "node scripts/verify-save-dialog.mjs",
+    "verify:scripts": "npm run build && node scripts/verify-scripts.mjs",
+    "verify:defects": "npm run build && node scripts/verify-defects.mjs",
+    "verify:ondisk": "npm run build && node scripts/verify-ondisk.mjs",
+    "verify:runner": "npm run build && node scripts/verify-runner.mjs",
+    "verify:npm": "node scripts/verify-npm-e2e.mjs",
+    "verify:icon": "node scripts/verify-icon.mjs",
+    "package": "node scripts/package-portable.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "electron": "44.4.5",
+    "png-to-ico": "^3.0.2",
+    "pngjs": "^7.0.0",
+    "resedit": "^3.1.1",
+    "typescript": "5.9.3"
+  }
+}

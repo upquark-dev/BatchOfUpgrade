@@ -1,0 +1,18 @@
+名称                                            ID                                 版本           可用           源
+-----------------------------------------------------------------------------------------------------------------------
+Bonjour                                         Apple.Bonjour                      3.0.0.10       3.1.0.1        winget
+Camtasia 2025                                   TechSmith.Camtasia                 25.2.4.12581   26.2.5.21144   winget
+Claude Code                                     Anthropic.ClaudeCode               2.1.318        2.1.329        winget
+Foxit PDF Editor                                Foxit.PhantomPDF.Subscription.MSI  2026.1.1.36485 2026.2.1.39815 winget
+GraphPad Prism 10.6.1.892                       GraphPad.Prism                     10.6.1892      11.2.346       winget
+Microsoft Visual C++ 2005 Redistributable (x64) Microsoft.VCRedist.2005.x64        8.0.56336      8.0.61000      winget
+Ollama version 0.34.3                           Ollama.Ollama                      0.34.3         0.40.16        winget
+OpenCode 2.3.0                                  Anomaly.OpenCode.Desktop           2.3.0          2.3.2          winget
+Snagit 2025                                     TechSmith.Snagit.2025              25.3.1         25.4.1         winget
+Typora                                          appmakes.Typora                    1.13.7         1.14.15        winget
+UltraEdit                                       IDMComputerSolutions,Inc.UltraEdit 32.1.0.20      33.1.0.27      winget
+Xmind 26.1.3145                                 Xmind.Xmind                        26.1.3145      27.1.5089      winget
+剪映专业版                                      ByteDance.JianyingPro              8.9.0.13361    11.8.0.14778   winget
+千问办公                                        Alibaba.QwenWork.CN                1.5.0          2.1.0          winget
+14 升级可用。
+1 程序包的版本号无法确定。使用 --include-unknown 查看所有结果。

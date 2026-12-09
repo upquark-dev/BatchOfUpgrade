@@ -1,0 +1,348 @@
+:root {
+  --bg: #f4f5f7;
+  --panel: #ffffff;
+  --line: #d8dbe0;
+  --text: #1d2129;
+  --muted: #6b7280;
+  --accent: #2f6feb;
+  --accent-soft: #e8f0fe;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+}
+
+.tabbar {
+  display: flex;
+  gap: 2px;
+  background: #e9ebef;
+  padding: 6px 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  font: inherit;
+  padding: 6px 18px;
+  border: 1px solid var(--line);
+  border-bottom: none;
+  background: #eef0f3;
+  border-radius: 4px 4px 0 0;
+  cursor: pointer;
+  color: #4b5563;
+}
+
+.tab:hover {
+  background: #f4f6f8;
+}
+
+.tab.active {
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 600;
+  border-bottom: 1px solid var(--panel);
+}
+
+.envrow {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding: 6px 12px;
+}
+
+.envline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.envlabel {
+  color: var(--muted);
+}
+
+.envlist {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.env {
+  gap: 6px;
+}
+
+.topbar,
+.filterbar,
+.selbar,
+.options {
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.filterbar {
+  border-bottom: none;
+  padding-top: 0;
+  padding-bottom: 6px;
+}
+
+.selbar {
+  border-bottom: none;
+  border-top: 1px solid var(--line);
+}
+
+.options {
+  border-top: 1px solid var(--line);
+  border-bottom: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.options .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  font: inherit;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  background: #fbfbfc;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  background: #f0f2f5;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: #2a5fd0;
+}
+
+/* the in-app upgrade really changes the machine - it is marked as such */
+.btn.danger {
+  border-color: #d05a5a;
+  color: #b4342f;
+  background: #fdf4f4;
+}
+
+.btn.danger:hover:not(:disabled) {
+  background: #fbe8e8;
+}
+
+.head-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.status {
+  color: var(--muted);
+  margin-left: auto;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.count {
+  color: var(--muted);
+  margin-left: 6px;
+}
+
+input[type="search"],
+input[type="text"] {
+  font: inherit;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+}
+
+input[type="search"] {
+  width: 320px;
+}
+
+input[type="text"] {
+  width: 320px;
+}
+
+.tablewrap {
+  flex: 1;
+  overflow: auto;
+  padding: 0 12px;
+  min-height: 120px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+thead th {
+  position: sticky;
+  top: 0;
+  background: #eef0f3;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  padding: 6px 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+th.sortable:hover {
+  background: #e4e7ec;
+}
+
+th.pick {
+  width: 34px;
+  text-align: center;
+}
+
+tbody td {
+  padding: 4px 8px;
+  border-bottom: 1px solid #eef0f2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 320px;
+}
+
+tbody tr:hover {
+  background: var(--accent-soft);
+}
+
+tbody tr.selected {
+  background: var(--accent-soft);
+}
+
+/* winget still offers an "upgrade" although the new version is already on
+   disk - the row is marked, but it stays selectable. */
+tbody tr.on-disk td {
+  color: var(--muted);
+}
+
+.ondisk-mark {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid #d8a13a;
+  border-radius: 8px;
+  background: #fff6e3;
+  color: #8a5d12;
+  font-size: 11px;
+  line-height: 16px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+td.pick {
+  text-align: center;
+  width: 34px;
+}
+
+td.num {
+  font-family: Consolas, "Cascadia Mono", monospace;
+}
+
+td.id {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  color: var(--muted);
+}
+
+.empty {
+  color: var(--muted);
+  text-align: center;
+  padding: 24px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 24, 32, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}
+
+.modal-box {
+  background: var(--panel);
+  border-radius: 6px;
+  width: min(860px, 90vw);
+  height: min(680px, 88vh);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.modal-box pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
+  white-space: pre;
+}

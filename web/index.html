@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>winget 升级脚本生成器</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #2a2f3a; --text: #e6e9ef;
+    --muted: #9aa4b2; --accent: #2f81f7; --accent-dim: #1f5fb0; --ok: #3fb950; --warn: #d29922;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 "Segoe UI", system-ui, -apple-system, "Microsoft YaHei", sans-serif; }
+  header { padding: 16px 22px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  #status { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 18px 22px 80px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+    margin: 4px 0 14px; }
+  button, .btn { background: var(--accent); color: #fff; border: 0; border-radius: 7px;
+    padding: 8px 14px; font-size: 13px; cursor: pointer; }
+  button:disabled { background: var(--line); color: var(--muted); cursor: default; }
+  button.ghost { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
+  button.ghost:hover { border-color: var(--accent-dim); }
+  label.chk { display: inline-flex; align-items: center; gap: 6px; color: var(--muted);
+    cursor: pointer; user-select: none; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 16px; }
+  .panel h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--text); }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  input[type="text"] { background: #0d0f14; color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 7px 10px; min-width: 260px; font-size: 13px; }
+  .list { max-height: 54vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .pkg { display: flex; gap: 10px; align-items: baseline; padding: 9px 12px;
+    border-bottom: 1px solid var(--line); }
+  .pkg:last-child { border-bottom: 0; }
+  .pkg:hover { background: #1b1f28; }
+  .pkg input { margin-top: 3px; }
+  .pkg .name { font-weight: 600; }
+  .pkg .ver { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .pkg .ver .to { color: var(--ok); }
+  .pkg .id { color: var(--muted); font-size: 11px; margin-left: auto; }
+  .count { color: var(--muted); font-size: 13px; }
+  .count b { color: var(--text); }
+  #result { margin-top: 10px; font-size: 13px; }
+  #result .ok { color: var(--ok); } #result .err { color: var(--warn); }
+  #result code { background: #0d0f14; padding: 2px 6px; border-radius: 5px;
+    border: 1px solid var(--line); word-break: break-all; }
+  a.dl { color: var(--accent); }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>winget 升级脚本生成器</h1>
+  <div id="status">初始化中…</div>
+</header>
+
+<div class="wrap">
+  <div class="bar">
+    <button id="rescan" class="ghost">重新扫描</button>
+    <label class="chk"><input type="checkbox" id="includeUnknown"> 含未知版本 (--include-unknown)</label>
+    <span class="muted">扫描需要几秒（winget 会查询源）。</span>
+  </div>
+
+  <div class="panel">
+    <h2>选择要升级的软件</h2>
+    <div class="bar">
+      <button id="selAll" class="ghost">全选</button>
+      <button id="selNone" class="ghost">全不选</button>
+      <button id="selInv" class="ghost">反选</button>
+      <span class="count">已选 <b id="selCount">0</b> 个</span>
+    </div>
+    <div class="list" id="list"><div class="muted" style="padding:14px">加载中…</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>生成选项</h2>
+    <div class="row" style="margin-bottom:12px">
+      <span>升级方式：</span>
+      <label class="chk"><input type="radio" name="mode" value="silent" checked> 静默（自动接受协议、无提示）</label>
+      <label class="chk"><input type="radio" name="mode" value="interactive"> 交互（可能有 EULA/重启提示）</label>
+    </div>
+    <div class="row">
+      <span>输出路径：</span>
+      <input type="text" id="outPath" value="UpOfWinget.bat">
+      <span class="muted">相对项目根，仅限 .bat，必须留在项目目录内。</span>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="generate">生成 UpOfWinget.bat</button>
+      <span class="muted">仅生成脚本，不执行安装。</span>
+    </div>
+    <div id="result"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+let PACKAGES = [];
+
+function setStatus(t, cls) {
+  const el = $("#status");
+  el.textContent = t;
+  el.style.color = cls === "err" ? "var(--warn)" : "var(--muted)";
+}
+
+function updateCount() {
+  const n = PACKAGES.filter((p) => p.checked).length;
+  $("#selCount").textContent = n;
+  $("#generate").disabled = n === 0;
+}
+
+async function loadMeta() {
+  try {
+    const r = await fetch("/api/meta");
+    const m = await r.json();
+    if (m.ok) $("#outPath").value = m.default_out || "UpOfWinget.bat";
+  } catch (e) { /* non-fatal */ }
+}
+
+async function scan() {
+  $("#list").innerHTML = '<div class="muted" style="padding:14px">扫描中…</div>';
+  setStatus("扫描 winget upgrade …");
+  const unknown = $("#includeUnknown").checked ? "1" : "0";
+  let data;
+  try {
+    const r = await fetch("/api/packages?include_unknown=" + unknown);
+    data = await r.json();
+  } catch (e) {
+    setStatus("扫描失败：" + e, "err");
+    $("#list").innerHTML = "";
+    return;
+  }
+  if (!data.ok) { setStatus("扫描失败：" + data.error, "err"); $("#list").innerHTML = ""; return; }
+
+  PACKAGES = data.packages.map((p) => ({ ...p, checked: false }));
+  setStatus("winget " + data.winget + "｜发现 " + PACKAGES.length + " 个可升级包");
+  render();
+  updateCount();
+}
+
+function render() {
+  const list = $("#list");
+  if (!PACKAGES.length) {
+    list.innerHTML = '<div class="muted" style="padding:14px">没有可升级的包。</div>';
+    return;
+  }
+  list.innerHTML = "";
+  PACKAGES.forEach((p, i) => {
+    const row = document.createElement("div");
+    row.className = "pkg";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = p.checked;
+    cb.onchange = () => { p.checked = cb.checked; updateCount(); };
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = p.name;
+    const ver = document.createElement("span");
+    ver.className = "ver";
+    ver.innerHTML = p.current + ' &rarr; <span class="to">' + p.available + "</span> (" + p.source + ")";
+    const id = document.createElement("span");
+    id.className = "id";
+    id.textContent = p.id;
+    row.append(cb, name, ver, id);
+    list.append(row);
+  });
+}
+
+function selectAll(v) {
+  PACKAGES.forEach((p) => (p.checked = v));
+  render(); updateCount();
+}
+function invert() {
+  PACKAGES.forEach((p) => (p.checked = !p.checked));
+  render(); updateCount();
+}
+
+async function generate() {
+  const chosen = PACKAGES.filter((p) => p.checked);
+  if (!chosen.length) return;
+  const mode = (document.querySelector('input[name="mode"]:checked') || {}).value || "silent";
+  const out = $("#outPath").value.trim() || "UpOfWinget.bat";
+  $("#generate").disabled = true;
+  $("#result").innerHTML = '<span class="muted">生成中…</span>';
+  let data;
+  try {
+    const r = await fetch("/api/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode, out, packages: chosen }),
+    });
+    data = await r.json();
+  } catch (e) {
+    $("#result").innerHTML = '<span class="err">生成失败：' + e + "</span>";
+    updateCount();
+    return;
+  }
+  if (!data.ok) {
+    $("#result").innerHTML = '<span class="err">生成失败：' + data.error + "</span>";
+    updateCount();
+    return;
+  }
+  $("#result").innerHTML =
+    '<div class="ok">已生成 ' + data.count + ' 条升级命令 &rarr; <code>' + data.path + "</code></div>" +
+    '<div style="margin-top:8px"><a class="dl" href="' + data.download + '">下载该 .bat</a>' +
+    '<span class="muted">　或双击项目根目录下的文件运行（建议以管理员身份）。</span></div>';
+  updateCount();
+}
+
+$("#rescan").onclick = scan;
+$("#includeUnknown").onchange = scan;
+$("#selAll").onclick = () => selectAll(true);
+$("#selNone").onclick = () => selectAll(false);
+$("#selInv").onclick = invert;
+$("#generate").onclick = generate;
+
+(async () => {
+  $("#generate").disabled = true;
+  await loadMeta();
+  await scan();
+})();
+</script>
+</body>
+</html>

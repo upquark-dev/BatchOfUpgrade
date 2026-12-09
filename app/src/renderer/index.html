@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+    />
+    <title>BatchOfUpgrade · 升级脚本生成器</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <nav class="tabbar">
+      <button class="tab active" data-tab="winget">winget</button>
+      <button class="tab" data-tab="npm">npm</button>
+      <button class="tab" data-tab="pip">Python package</button>
+    </nav>
+
+    <header class="topbar">
+      <button id="rescan" class="btn">重新扫描</button>
+      <label class="inline">
+        <input type="checkbox" id="includeUnknown" />含未知版本 (--include-unknown)
+      </label>
+      <span id="status" class="status">准备中…</span>
+    </header>
+
+    <div id="envRow" class="envrow hidden">
+      <div class="envline">
+        <span class="envlabel">Python 环境：</span>
+        <span id="envList" class="envlist"></span>
+        <span id="envHint" class="hint">勾选环境后自动扫描其过期包</span>
+      </div>
+      <div class="envline">
+        <span class="envlabel">PyPI 源：</span>
+        <span id="indexList" class="envlist"></span>
+        <span id="indexHint" class="hint"></span>
+      </div>
+    </div>
+
+    <div class="filterbar">
+      <label for="filter">筛选</label>
+      <input id="filter" type="search" placeholder="按名称 / 包 ID 过滤" autocomplete="off" />
+      <button id="clearFilter" class="btn">清除</button>
+      <span class="hint">回车或输入即过滤</span>
+    </div>
+
+    <main class="tablewrap">
+      <table id="grid">
+        <thead id="gridHead"></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" class="empty hidden">没有可升级的软件</p>
+    </main>
+
+    <div class="selbar">
+      <button id="selectAll" class="btn">全选</button>
+      <button id="selectNone" class="btn">全不选</button>
+      <button id="invert" class="btn">反选</button>
+      <span id="selCount" class="count">已选 0 个</span>
+      <span class="hint">（三个选项卡累计，生成时一起写入脚本）</span>
+    </div>
+
+    <section class="options">
+      <div class="row">
+        <label class="inline"
+          ><input type="radio" name="mode" value="silent" checked />静默（自动接受协议，无提示）</label
+        >
+        <label class="inline"
+          ><input type="radio" name="mode" value="interactive" />交互（可能有 EULA / 重启提示）</label
+        >
+      </div>
+    <div class="row">
+      <label for="outPath">输出基础名：</label>
+      <input id="outPath" type="text" value="BatchOfUpgrade" spellcheck="false" />
+      <span id="outHint" class="hint"></span>
+    </div>
+    <div class="row">
+      <button id="preview" class="btn">预览脚本</button>
+      <button id="generate" class="btn primary">生成脚本</button>
+      <button id="openFolder" class="btn">打开生成位置</button>
+      <span class="hint">仅生成脚本，不执行安装。</span>
+    </div>
+    <div class="row">
+      <button id="runNow" class="btn danger" disabled>立即升级所选</button>
+      <span class="hint"
+        >在程序内直接执行（静默模式），逐包实时输出；需要 EULA / 重启交互时请用生成的脚本。</span
+      >
+    </div>    </section>
+
+    <div id="modal" class="modal hidden">
+      <div class="modal-box">
+        <div class="modal-head">
+          <span>脚本预览（未写入）</span>
+          <button id="closeModal" class="btn">关闭</button>
+        </div>
+        <pre id="modalText"></pre>
+      </div>
+    </div>
+
+    <div id="runModal" class="modal hidden">
+      <div class="modal-box">
+        <div class="modal-head">
+          <span>升级执行日志</span>
+          <div class="head-actions">
+            <button id="stopRun" class="btn danger">停止</button>
+            <button id="closeRun" class="btn">关闭</button>
+          </div>
+        </div>
+        <pre id="runText"></pre>
+      </div>
+    </div>
+
+    <script src="renderer.js"></script>
+  </body>
+</html>

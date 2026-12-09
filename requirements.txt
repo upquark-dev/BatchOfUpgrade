@@ -1,0 +1,11 @@
+# Runtime: standard library only (subprocess, argparse, pathlib, io, sys, re, datetime).
+# No third-party runtime dependencies required by src/winget_upgrade.py.
+
+# Test / validation tooling (AGENTS.md section 2 fixes `python -m pytest` as the entrypoint).
+pytest>=8,<9
+
+# Build tooling only - used by `src/build_portable.py` to produce the legacy green/portable
+# folder (dist\Upgrade-python). It is NOT needed to run the program itself, and it is NOT
+# bundled into the produced package beyond the frozen interpreter itself.
+# The canonical deliverable is the Electron app in dist\BatchOfUpgrade\ (app/scripts/package-portable.mjs).
+pyinstaller>=6.11,<7
