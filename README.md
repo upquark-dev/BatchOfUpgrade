@@ -32,7 +32,13 @@ BatchOfUpgrade 换了个思路：**把升级过程变成一份你可以先看清
 
 ### 1. 拿到程序
 
-> **目前还没有发布预编译的 Release**，绿色版需要你自己构建一次（大约几分钟，只在你自己这台机器上做一次，之后拷到哪台电脑都能直接用）。
+从 [Releases](https://github.com/upquark-dev/BatchOfUpgrade/releases) 下载 **`BatchOfUpgrade-v1.0.0-win-x64.zip`**（约 139 MB），解压后得到一个文件夹。
+
+**整个文件夹就是程序**——拷到任意 Windows 电脑双击 `BatchOfUpgrade.exe` 就能用，目标机**不需要**装 Node.js、Python 或任何依赖。
+
+> ⚠️ 复制时请连同子目录一起拷，别只拷 exe。
+
+也可以自己构建（需要 Node.js ≥ 22.12.0）：
 
 ```bash
 git clone https://github.com/upquark-dev/BatchOfUpgrade.git
@@ -41,9 +47,7 @@ npm install          # 依赖只装进 app/node_modules
 npm run package      # 编译 → 跑测试 → 生成图标 → 组装
 ```
 
-产物在 `dist\BatchOfUpgrade\`。**整个文件夹就是程序**——拷到任意 Windows 电脑双击 `BatchOfUpgrade.exe` 就能用，目标机**不需要**装 Node.js、Python 或任何依赖。
-
-> ⚠️ 复制时请连同子目录一起拷，别只拷 exe。
+产物在 `dist\BatchOfUpgrade\`。
 
 ### 2. 扫一遍
 
