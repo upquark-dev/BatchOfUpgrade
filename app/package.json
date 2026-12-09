@@ -18,6 +18,7 @@
     "verify:runner": "npm run build && node scripts/verify-runner.mjs",
     "verify:npm": "node scripts/verify-npm-e2e.mjs",
     "verify:icon": "node scripts/verify-icon.mjs",
+    "verify:release": "node scripts/verify-release.mjs",
     "package": "node scripts/package-portable.mjs"
   },
   "devDependencies": {

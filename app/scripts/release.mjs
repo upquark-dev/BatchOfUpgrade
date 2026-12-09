@@ -236,6 +236,71 @@ async function api(token, method, url, body, contentType) {
   return text ? JSON.parse(text) : null;
 }
 
+/**
+ * Upload the release asset.
+ *
+ * The big upload goes through curl.exe, not through fetch:
+ * Node gives up after 300 seconds without a response header, and a ~140 MB
+ * upload through the local proxy needs longer than that. When the connection
+ * dies that way, GitHub keeps the asset in the "starter" state - a half
+ * finished file that never becomes a download. curl waits as long as it takes.
+ *
+ * The token never reaches the command line: the Authorization header is piped
+ * into curl through stdin ("--header @-").
+ */
+function uploadWithCurl(token, uploadUrl, assetName, file) {
+  const proxy = readSystemProxy();
+  const url = `${uploadUrl}?name=${encodeURIComponent(assetName)}`;
+  const args = ['--fail-with-body', '--silent', '--show-error', '--location', '-X', 'POST'];
+  if (proxy) args.push('--proxy', `http://${proxy}`);
+  args.push(
+    '--header',
+    '@-',
+    '--header',
+    'Content-Type: application/zip',
+    '--header',
+    'Accept: application/vnd.github+json',
+    '--header',
+    'X-GitHub-Api-Version: 2022-11-28',
+    '--upload-file',
+    file,
+    url,
+  );
+
+  const res = spawnSync('curl.exe', args, {
+    input: `Authorization: Bearer ${token}\r\n`,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (res.error) throw new Error(`curl failed: ${res.error.message}`);
+  if (res.status !== 0) {
+    throw new Error(
+      `curl exited ${res.status}\n${(res.stdout || '').slice(0, 500)}\n${(res.stderr || '').slice(0, 500)}`,
+    );
+  }
+  try {
+    return JSON.parse(res.stdout);
+  } catch {
+    throw new Error(`the upload answer is not JSON: ${(res.stdout || '').slice(0, 300)}`);
+  }
+}
+
+/** Upload the asset - with curl if it is there, otherwise with fetch. */
+async function uploadAsset(token, uploadUrl, assetName, file, bytes) {
+  const curl = spawnSync('curl.exe', ['--version'], { encoding: 'utf8' });
+  if (curl.status === 0) {
+    console.log('      uploading with curl.exe (no 5 minute header timeout)');
+    return uploadWithCurl(token, uploadUrl, assetName, file);
+  }
+  return api(
+    token,
+    'POST',
+    `${uploadUrl}?name=${encodeURIComponent(assetName)}`,
+    bytes,
+    'application/zip',
+  );
+}
+
 async function main() {
   ensureNetworkAccess();
 
@@ -299,13 +364,7 @@ async function main() {
   // (uploads.github.com) - the api.github.com route answers 404.
   const uploadUrl = String(release.upload_url || '').replace(/\{.*$/, '');
   if (!uploadUrl) throw new Error('the release has no upload_url');
-  const uploaded = await api(
-    token,
-    'POST',
-    `${uploadUrl}?name=${encodeURIComponent(assetName)}`,
-    bytes,
-    'application/zip',
-  );
+  const uploaded = await uploadAsset(token, uploadUrl, assetName, zip, bytes);
 
   console.log(`OK: ${uploaded.browser_download_url}`);
   console.log(`    release: ${release.html_url}`);
