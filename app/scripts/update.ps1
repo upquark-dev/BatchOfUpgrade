@@ -64,7 +64,14 @@ function Compare-Version($a, $b) {
 }
 
 function Get-Manifest($url) {
-    $manifest = Invoke-RestMethod -Uri $url -UseBasicParsing -TimeoutSec 20
+    # GitHub serves a release asset as "application/octet-stream" - without a
+    # charset .NET would decode the answer with the code page of the system
+    # (GBK on a Chinese Windows) and every Chinese character in the release
+    # notes would turn into garbage. Read the bytes and decode them ourselves.
+    $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 20
+    $bytes = $response.RawContentStream.ToArray()
+    $text = [System.Text.Encoding]::UTF8.GetString($bytes)
+    $manifest = $text | ConvertFrom-Json
     if (-not $manifest.version -or -not $manifest.url) {
         throw 'the update manifest is malformed (version or url missing)'
     }

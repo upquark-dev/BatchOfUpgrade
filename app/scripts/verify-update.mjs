@@ -145,14 +145,20 @@ const MANIFEST = {
   url: `http://127.0.0.1:${0}/pkg.zip`,
   sha256: pkgHash,
   size: fs.statSync(pkgZip).size,
-  notes: 'A test update.',
+  // Chinese on purpose: GitHub serves the asset without a charset, and a
+  // helper that decodes it with the system code page turns every Chinese
+  // character into garbage. The judge has to see the notes unchanged.
+  notes: '测试更新：中文说明必须原样送达。',
   publishedAt: new Date().toISOString(),
 };
 
 const server = http.createServer((req, res) => {
   if (req.url === '/update.json') {
     const body = JSON.stringify({ ...MANIFEST, url: `http://127.0.0.1:${server.address().port}/pkg.zip` });
-    res.writeHead(200, { 'Content-Type': 'application/json' });
+    // GitHub serves a release asset as "application/octet-stream" - no
+    // charset. The judge serves it the same way, so the decoding of the
+    // manifest is proven under the real condition.
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
     res.end(body);
     return;
   }
@@ -180,6 +186,11 @@ try {
   if (info.latest !== '9.9.9') fail(`the version is wrong: ${info.latest}`);
   if (!info.url.endsWith('/pkg.zip')) fail(`the package url is wrong: ${info.url}`);
   if (info.sha256 !== pkgHash) fail('the sha256 from the manifest did not survive');
+  if (info.notes !== MANIFEST.notes) {
+    fail(`the Chinese release notes were mangled: "${info.notes}"`);
+  } else {
+    ok('the Chinese release notes arrive unchanged');
+  }
 
   // the same version must NOT be an update
   const same = await checkUpdate('9.9.9', manifestUrl);
