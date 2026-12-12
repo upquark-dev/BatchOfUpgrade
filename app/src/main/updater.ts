@@ -37,6 +37,25 @@ export function manifestUrl(): string {
   return custom && custom.trim() ? custom.trim() : DEFAULT_MANIFEST_URL;
 }
 
+/**
+ * The URL to ask for, with a cache buster.
+ *
+ * The url itself is fixed ("releases/latest/download/update.json"), but
+ * GitHub's CDN caches the redirect of that route for a while - right after a
+ * new release a client could still get the manifest of the PREVIOUS one and
+ * conclude that there is no update. A changing query string makes every
+ * request a new url, so the answer is always the current one.
+ */
+let requestCounter = 0;
+
+export function manifestRequestUrl(base: string = manifestUrl()): string {
+  requestCounter = (requestCounter + 1) % 1000000;
+  const separator = base.includes('?') ? '&' : '?';
+  // the counter makes it unique even when two requests happen in the same
+  // millisecond
+  return `${base}${separator}t=${Date.now()}-${requestCounter}`;
+}
+
 /** What the helper reports about the available update. */
 export interface UpdateInfo {
   /** The check itself worked. */
@@ -146,7 +165,7 @@ export async function checkUpdate(
     '-Mode',
     'Check',
     '-ManifestUrl',
-    manifestUrl,
+    manifestRequestUrl(manifestUrl),
     '-CurrentVersion',
     currentVersion,
   ]);

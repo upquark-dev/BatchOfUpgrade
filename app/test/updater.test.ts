@@ -19,6 +19,7 @@ import path from 'node:path';
 import {
   DEFAULT_MANIFEST_URL,
   helperScriptPath,
+  manifestRequestUrl,
   manifestUrl,
 } from '../src/main/updater.js';
 
@@ -51,6 +52,21 @@ test('an administrator may point the app at a mirror', () => {
     if (previous === undefined) delete process.env.BATCHOFUPGRADE_UPDATE_URL;
     else process.env.BATCHOFUPGRADE_UPDATE_URL = previous;
   }
+});
+
+test('the manifest is asked for with a cache buster', () => {
+  // GitHub's CDN caches the redirect of "releases/latest/download/..." for a
+  // while: right after a new release the client could get the manifest of the
+  // PREVIOUS one. The query string makes every request a new url.
+  const first = manifestRequestUrl(DEFAULT_MANIFEST_URL);
+  const second = manifestRequestUrl(DEFAULT_MANIFEST_URL);
+  assert.ok(first.startsWith(`${DEFAULT_MANIFEST_URL}?`), first);
+  assert.notEqual(first, second);
+  // the path must not change - only the query
+  assert.equal(first.split('?')[0], DEFAULT_MANIFEST_URL);
+  // a mirror that already has a query keeps it
+  const mirror = manifestRequestUrl('http://127.0.0.1:1234/update.json?a=1');
+  assert.ok(mirror.startsWith('http://127.0.0.1:1234/update.json?a=1&'), mirror);
 });
 
 test('the helper script is found - also outside Electron', () => {

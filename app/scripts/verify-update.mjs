@@ -153,7 +153,19 @@ const MANIFEST = {
 };
 
 const server = http.createServer((req, res) => {
-  if (req.url === '/update.json') {
+  // the app asks for the manifest with a cache buster - the path is what
+  // matters here
+  const path = new URL(req.url, `http://127.0.0.1:${server.address().port}`).pathname;
+  if (path === '/update.json') {
+    // GitHub's CDN caches the redirect of "releases/latest/download/..." for
+    // a while: without a changing query string the client could get the
+    // manifest of the PREVIOUS release right after a new one.
+    if (!/[?&]t=\d+/.test(req.url || '')) {
+      problems.push('the manifest was requested without a cache buster');
+      console.log('FAIL: the manifest was requested without a cache buster');
+    } else {
+      console.log('OK: the manifest is asked for with a cache buster');
+    }
     const body = JSON.stringify({ ...MANIFEST, url: `http://127.0.0.1:${server.address().port}/pkg.zip` });
     // GitHub serves a release asset as "application/octet-stream" - no
     // charset. The judge serves it the same way, so the decoding of the
