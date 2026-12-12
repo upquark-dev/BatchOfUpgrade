@@ -14,6 +14,7 @@
       <button class="tab active" data-tab="winget">winget</button>
       <button class="tab" data-tab="npm">npm</button>
       <button class="tab" data-tab="pip">Python package</button>
+      <button id="openSettings" class="tab settings-tab">设置</button>
     </nav>
 
     <header class="topbar">
@@ -22,8 +23,6 @@
         <input type="checkbox" id="includeUnknown" />含未知版本 (--include-unknown)
       </label>
       <span id="status" class="status">准备中…</span>
-      <span id="updateStatus" class="updatestatus hidden"></span>
-      <button id="checkUpdate" class="btn">检查更新</button>
     </header>
 
     <div id="envRow" class="envrow hidden">
@@ -109,6 +108,30 @@
           </div>
         </div>
         <pre id="runText"></pre>
+      </div>
+    </div>
+
+    <div id="settingsModal" class="modal hidden">
+      <div class="modal-box settings-box">
+        <div class="modal-head">
+          <span>设置</span>
+          <button id="closeSettings" class="btn">关闭</button>
+        </div>
+        <div class="settings-body">
+          <section class="settings-section">
+            <h3>更新</h3>
+            <div class="settings-row">
+              <span class="settings-label">程序更新</span>
+              <button id="checkUpdate" class="btn">检查更新</button>
+            </div>
+            <div class="settings-row">
+              <span id="updateStatus" class="updatestatus hidden"></span>
+            </div>
+            <p class="hint">
+              发现新版本时会弹系统对话框提示；下载和安装都要你亲自确认，不会偷偷替换程序。
+            </p>
+          </section>
+        </div>
       </div>
     </div>
 

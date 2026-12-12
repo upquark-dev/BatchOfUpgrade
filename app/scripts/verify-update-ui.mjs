@@ -155,6 +155,38 @@ try {
 
   await send('Runtime.enable');
 
+  // --- the settings button -----------------------------------------------------
+  // The update must NOT sit in the scan status bar any more - it belongs
+  // behind the 「设置」button at the far right of the tab row.
+  const layout = await evaluate(`(() => {
+    const bar = document.querySelector('.tabbar');
+    const settings = document.getElementById('openSettings');
+    const barChildren = bar ? [...bar.children] : [];
+    const last = barChildren[barChildren.length - 1];
+    const check = document.getElementById('checkUpdate');
+    return {
+      inTabBar: !!(settings && bar && bar.contains(settings)),
+      isLast: last === settings,
+      label: settings ? settings.textContent.trim() : '',
+      checkInBar: !!(check && bar && bar.contains(check)),
+      checkInSettings: !!(check && document.getElementById('settingsModal')
+        && document.getElementById('settingsModal').contains(check)),
+      checkInTopbar: !!(check && document.querySelector('.topbar')
+        && document.querySelector('.topbar').contains(check)),
+    };
+  })()`);
+  if (layout.inTabBar && layout.isLast) ok(`the 「设置」button is the last one in the tab row`);
+  else fail(`the 「设置」button is not at the far right of the tab row: ${JSON.stringify(layout)}`);
+  if (layout.label === '设置') ok('the button is called 「设置」');
+  else fail(`the button is called "${layout.label}"`);
+  if (!layout.checkInTopbar && !layout.checkInBar) {
+    ok('the update button is not in the scan status bar any more');
+  } else {
+    fail('the update button still sits next to the scan status');
+  }
+  if (layout.checkInSettings) ok('the update button lives in the settings panel');
+  else fail('the update button is not in the settings panel');
+
   // --- the background check at startup ----------------------------------------
   let text = '';
   for (let i = 0; i < 40; i += 1) {
@@ -164,6 +196,13 @@ try {
   }
   if (text.includes('可更新到')) ok(`the background check found the new version: ${text}`);
   else fail(`the background check did not report the new version (status: "${text}")`);
+
+  // the settings button has to show that something is waiting
+  const marked = await evaluate(
+    `document.getElementById('openSettings').classList.contains('has-update')`,
+  );
+  if (marked) ok('the settings button marks that an update is waiting');
+  else fail('the settings button does not show that an update is waiting');
 
   const dismissed = dismissDialog('稍后');
   if (dismissed.includes('CLICKED')) ok('the native dialog appeared and was dismissed');
@@ -176,6 +215,15 @@ try {
   }
   if (!text) ok('the status line is clean again after the update was declined');
   else fail(`the status line still shows something: ${text}`);
+
+  // --- the settings panel ------------------------------------------------------
+  await evaluate(`document.getElementById('openSettings').click()`);
+  await sleep(400);
+  const opened = await evaluate(
+    `!document.getElementById('settingsModal').classList.contains('hidden')`,
+  );
+  if (opened) ok('the settings panel opens');
+  else fail('the settings panel did not open');
 
   // --- the 「检查更新」button ---------------------------------------------------
   const hasButton = await evaluate(

@@ -74,6 +74,9 @@ const els = {
   status: $('status'),
   updateStatus: $('updateStatus'),
   checkUpdate: $('checkUpdate'),
+  openSettings: $('openSettings'),
+  closeSettings: $('closeSettings'),
+  settingsModal: $('settingsModal'),
   envRow: $('envRow'),
   envList: $('envList'),
   envHint: $('envHint'),
@@ -723,8 +726,13 @@ async function doStopRun() {
 }
 
 /**
- * The updater talks to the user through a native dialog; the top bar only
- * shows what is going on (a state, never a wall of text).
+ * The updater talks to the user through a native dialog; the settings panel
+ * only shows what is going on (a state, never a wall of text).
+ *
+ * The update lives behind the 「设置」button on purpose: it has nothing to do
+ * with the upgrade flow, and next to the scan status it looked like a part of
+ * it. When a new version is waiting, the settings button says so - otherwise
+ * the state would only be visible while the panel is open.
  */
 function onUpdateStatus(status) {
   if (!status || typeof status !== 'object') return;
@@ -747,6 +755,19 @@ function onUpdateStatus(status) {
     els.updateStatus.textContent = '';
     els.updateStatus.classList.add('hidden');
   }
+  const waiting = state === 'available' || state === 'downloading' || state === 'ready';
+  els.openSettings.classList.toggle('has-update', waiting);
+}
+
+/** Open the settings panel. */
+function openSettings() {
+  els.settingsModal.classList.remove('hidden');
+  els.checkUpdate.focus();
+}
+
+/** Close the settings panel. */
+function closeSettings() {
+  els.settingsModal.classList.add('hidden');
 }
 
 function switchTab(kind) {
@@ -764,7 +785,9 @@ function switchTab(kind) {
 }
 
 // --- wiring -------------------------------------------------------------------
-document.querySelectorAll('.tab').forEach((tab) => {
+// Only the tabs that name a source switch the view - the 「设置」button lives
+// in the same row but opens a panel.
+document.querySelectorAll('.tab[data-tab]').forEach((tab) => {
   tab.addEventListener('click', () => switchTab(tab.dataset.tab));
 });
 els.rescan.addEventListener('click', rescan);
@@ -816,12 +839,18 @@ document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   els.modal.classList.add('hidden');
   els.runModal.classList.add('hidden');
+  closeSettings();
   dismissScanHint();
 });
 // the main process streams the progress of a running upgrade
 api.onUpgradeEvent(onUpgradeEvent);
 // ... and the state of the updater
 api.onUpdateStatus(onUpdateStatus);
+els.openSettings.addEventListener('click', openSettings);
+els.closeSettings.addEventListener('click', closeSettings);
+els.settingsModal.addEventListener('click', (event) => {
+  if (event.target === els.settingsModal) closeSettings();
+});
 els.checkUpdate.addEventListener('click', () => {
   api.checkUpdate();
 });

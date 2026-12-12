@@ -182,10 +182,49 @@ body {
   margin-left: auto;
 }
 
+/* The settings button lives at the far right of the tab row - the update is
+   not part of the upgrade flow and must not look like it. */
+.settings-tab {
+  margin-left: auto;
+}
+
+.tab.has-update::after {
+  content: "●";
+  color: var(--accent);
+  font-size: 10px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+/* The settings dialog is small - it holds the update, not a table. */
+.modal-box.settings-box {
+  width: min(520px, 90vw);
+  height: auto;
+}
+
+.settings-body {
+  padding: 12px;
+}
+
+.settings-section h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+}
+
+.settings-label {
+  color: var(--muted);
+}
+
 /* The updater talks to the user here (the native dialog carries the details). */
 .updatestatus {
   color: var(--accent);
-  margin-left: 12px;
   white-space: nowrap;
 }
 
