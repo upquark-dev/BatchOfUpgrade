@@ -655,7 +655,11 @@ function onUpgradeEvent(event) {
     } else if (event.ok) {
       appendRunLine(`[ OK ] ${event.label}`);
     } else {
-      const why = event.error ? `（${event.error}）` : exitCodeText(event.code);
+      // A failed run can carry a plain language explanation (pip) next to the
+      // exit code - both are worth showing.
+      const why = event.error
+        ? `（${event.error}；${exitCodeText(event.code)}）`
+        : exitCodeText(event.code);
       appendRunLine(`[FAIL] ${event.label}：${why}`);
     }
   } else if (event.type === 'summary') {

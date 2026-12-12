@@ -19,6 +19,7 @@
     "verify:npm": "node scripts/verify-npm-e2e.mjs",
     "verify:icon": "node scripts/verify-icon.mjs",
     "verify:scan": "node scripts/verify-scan-hint.mjs",
+    "verify:pipfail": "npm run build && node scripts/verify-pip-fail.mjs",
     "verify:release": "node scripts/verify-release.mjs",
     "package": "node scripts/package-portable.mjs"
   },

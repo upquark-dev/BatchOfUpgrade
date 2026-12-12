@@ -22,6 +22,7 @@
  */
 import { spawn } from 'node:child_process';
 import { upgradeArgs } from './commands.js';
+import { explainPipFailure } from './pipError.js';
 import type { Package, SourceKind } from './packages.js';
 
 export type RunMode = 'silent' | 'interactive';
@@ -46,6 +47,8 @@ export interface RunItem {
   shell: boolean;
   /** The command as one line, for the log header. */
   command: string;
+  /** pip only: the environment label ("Python 3.15") - used in the explanation. */
+  envLabel?: string;
 }
 
 /** Everything the renderer learns about a running upgrade. */
@@ -129,6 +132,7 @@ export function buildRunItems(packages: Package[], mode: RunMode = 'silent'): Ru
       argv,
       shell: pkg.kind === 'npm',
       command: [exe, ...argv].join(' '),
+      envLabel: pkg.kind === 'pip' ? pkg.detail : undefined,
     };
   });
 }
@@ -138,6 +142,8 @@ interface OneResult {
   code: number | null;
   error: string;
   cancelled: boolean;
+  /** The output of the failed command - used to explain what went wrong. */
+  output?: string;
 }
 
 function describe(err: unknown): string {
@@ -178,9 +184,15 @@ function runOne(
 
     let outBuffer = '';
     let errBuffer = '';
+    // The output of a failed run is kept (a bounded tail) so that the failure
+    // can be explained in plain language instead of just "exit code 1".
+    let collected = '';
+    const MAX_COLLECTED = 16 * 1024;
     const pump = (stream: 'stdout' | 'stderr', chunk: Buffer) => {
       if (settled) return;
       const text = chunk.toString('utf8');
+      collected += text;
+      if (collected.length > MAX_COLLECTED) collected = collected.slice(-MAX_COLLECTED);
       const buffer = stream === 'stdout' ? outBuffer : errBuffer;
       const { lines, rest } = takeLines(buffer + text);
       if (stream === 'stdout') outBuffer = rest;
@@ -218,7 +230,14 @@ function runOne(
         return;
       }
       // A negative exit code (winget: no installer available) is a FAILURE.
-      settle({ ok: code === 0, code, error: '', cancelled: false });
+      const failed = code !== 0;
+      settle({
+        ok: !failed,
+        code,
+        error: '',
+        cancelled: false,
+        output: failed ? collected : undefined,
+      });
     });
   });
 }
@@ -323,13 +342,22 @@ export async function runItems(items: RunItem[], options: RunOptions): Promise<R
     else if (result.ok) ok += 1;
     else failed += 1;
 
+    // A failed pip run is explained in plain language. pip's own wording names
+    // the missing dependency ("No matching distribution found for onnxruntime
+    // (from pymupdf)") but not what the user can do about it - the log panel
+    // is the only place where the user sees this, there is no console to read.
+    let why = result.error;
+    if (!result.cancelled && !result.ok && item.kind === 'pip') {
+      why = explainPipFailure(result.output ?? '', { pythonLabel: item.envLabel }) || result.error;
+    }
+
     options.onEvent({
       type: 'done',
       key: item.key,
       label: item.label,
       ok: result.ok,
       code: result.code,
-      error: result.error,
+      error: why,
       cancelled: result.cancelled,
     });
   }
