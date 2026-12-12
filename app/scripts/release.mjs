@@ -24,6 +24,9 @@ const TMP_DIR = path.join(PROJECT_ROOT, 'tmp', 'release');
 
 const argv = process.argv.slice(2);
 const DRY_RUN = argv.includes('--dry-run');
+// Only the update manifest is uploaded - the big zip stays as it is. Useful
+// when a release exists but its update.json is missing or outdated.
+const MANIFEST_ONLY = argv.includes('--manifest-only');
 const notesArg = argv.indexOf('--notes');
 const NOTES_FILE = notesArg >= 0 ? argv[notesArg + 1] : null;
 
@@ -217,8 +220,14 @@ function buildNotes(version) {
   ].join('\n');
 }
 
-/** GitHub REST calls. */
-async function api(token, method, url, body, contentType) {
+/**
+ * GitHub REST calls.
+ *
+ * The request goes through the local proxy, and that proxy resets
+ * connections now and then (ECONNRESET). A reset must not abort the release -
+ * a few attempts with a pause in between do the job.
+ */
+async function api(token, method, url, body, contentType, attempts = 4) {
   const headers = {
     Authorization: `Bearer ${token}`,
     Accept: 'application/vnd.github+json',
@@ -227,14 +236,27 @@ async function api(token, method, url, body, contentType) {
   };
   if (contentType) headers['Content-Type'] = contentType;
 
-  const res = await fetch(url, { method, headers, body });
-  const text = await res.text();
-  if (!res.ok) {
-    const err = new Error(`${method} ${url} -> ${res.status} ${text.slice(0, 300)}`);
-    err.status = res.status;
-    throw err;
+  let lastError = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const res = await fetch(url, { method, headers, body });
+      const text = await res.text();
+      if (!res.ok) {
+        const err = new Error(`${method} ${url} -> ${res.status} ${text.slice(0, 300)}`);
+        err.status = res.status;
+        throw err;
+      }
+      return text ? JSON.parse(text) : null;
+    } catch (err) {
+      // A real answer (4xx, 5xx) is not worth repeating - only a broken
+      // connection is.
+      if (err && err.status) throw err;
+      lastError = err;
+      console.log(`      ${method} ${url} failed (${err?.cause?.code || err?.message}) - attempt ${attempt}/${attempts}`);
+      await new Promise((r) => setTimeout(r, 3000 * attempt));
+    }
   }
-  return text ? JSON.parse(text) : null;
+  throw lastError;
 }
 
 /**
@@ -330,12 +352,12 @@ function toPlainText(markdown) {
     .join('\n');
 }
 
-function buildManifest({ version, owner, repo, assetName, zip, notes }) {
+function buildManifest({ version, owner, repo, assetName, sha256, size, notes }) {
   return {
     version,
     url: `https://github.com/${owner}/${repo}/releases/download/v${version}/${assetName}`,
-    sha256: sha256(zip),
-    size: fs.statSync(zip).size,
+    sha256,
+    size,
     notes: toPlainText(notes),
     publishedAt: new Date().toISOString(),
   };
@@ -349,7 +371,9 @@ async function main() {
   console.log(`repository: ${owner}/${repo}`);
   console.log(`version:    ${version}`);
 
-  const zip = makeZip(version);
+  // The manifest only mode does not build a new zip: the package on the
+  // server stays as it is and only update.json is refreshed.
+  const zip = MANIFEST_ONLY ? null : makeZip(version);
 
   if (DRY_RUN) {
     console.log('[2/3] dry run - not talking to GitHub');
@@ -386,29 +410,57 @@ async function main() {
   }
 
   // Replace an asset of the same name if it is already there.
-  const assetName = path.basename(zip);
-  const existing = (release.assets || []).find((a) => a.name === assetName);
-  if (existing) {
-    console.log(`      replacing the old asset ${assetName}`);
-    await api(
-      token,
-      'DELETE',
-      `https://api.github.com/repos/${owner}/${repo}/releases/assets/${existing.id}`,
-    );
-  }
-
-  console.log(`[3/3] uploading ${assetName}`);
-  const bytes = fs.readFileSync(zip);
-
-  // The asset upload has to go to the host the release itself hands out
-  // (uploads.github.com) - the api.github.com route answers 404.
+  const assetName = MANIFEST_ONLY
+    ? `BatchOfUpgrade-v${version}-win-x64.zip`
+    : path.basename(zip);
   const uploadUrl = String(release.upload_url || '').replace(/\{.*$/, '');
   if (!uploadUrl) throw new Error('the release has no upload_url');
-  const uploaded = await uploadAsset(token, uploadUrl, assetName, zip, bytes);
+
+  // The manifest describes the package on the server. In the manifest only
+  // mode that package is not rebuilt here - its digest is read from the
+  // server instead, so the manifest really describes what is downloadable.
+  let packageSha256;
+  let packageSize;
+  let uploaded = null;
+  if (MANIFEST_ONLY) {
+    const asset = (release.assets || []).find((a) => a.name === assetName);
+    if (!asset) throw new Error(`the release has no asset ${assetName}`);
+    const digest = String(asset.digest || '');
+    if (!digest.startsWith('sha256:')) {
+      throw new Error(`the server does not report a sha256 digest for ${assetName}`);
+    }
+    packageSha256 = digest.slice('sha256:'.length);
+    packageSize = asset.size;
+    console.log(`      keeping the package on the server (${packageSize} bytes, ${packageSha256})`);
+  } else {
+    const existing = (release.assets || []).find((a) => a.name === assetName);
+    if (existing) {
+      console.log(`      replacing the old asset ${assetName}`);
+      await api(
+        token,
+        'DELETE',
+        `https://api.github.com/repos/${owner}/${repo}/releases/assets/${existing.id}`,
+      );
+    }
+
+    console.log(`[3/3] uploading ${assetName}`);
+    const bytes = fs.readFileSync(zip);
+    uploaded = await uploadAsset(token, uploadUrl, assetName, zip, bytes);
+    packageSha256 = sha256(zip);
+    packageSize = fs.statSync(zip).size;
+  }
 
   // The update manifest - the app reads it from a FIXED url, so the asset
   // name must always stay "update.json".
-  const manifest = buildManifest({ version, owner, repo, assetName, zip, notes });
+  const manifest = buildManifest({
+    version,
+    owner,
+    repo,
+    assetName,
+    sha256: packageSha256,
+    size: packageSize,
+    notes,
+  });
   const manifestPath = path.join(TMP_DIR, MANIFEST_NAME);
   fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   console.log(`      manifest: ${manifestPath}`);
@@ -431,9 +483,13 @@ async function main() {
     'application/json',
   );
 
-  console.log(`OK: ${uploaded.browser_download_url}`);
+  if (uploaded) {
+    console.log(`OK: ${uploaded.browser_download_url}`);
+    console.log(`    asset:   ${uploaded.name} (${(uploaded.size / (1024 * 1024)).toFixed(1)} MB)`);
+  } else {
+    console.log(`OK: the package on the server stays as it is`);
+  }
   console.log(`    release: ${release.html_url}`);
-  console.log(`    asset:   ${uploaded.name} (${(uploaded.size / (1024 * 1024)).toFixed(1)} MB)`);
   console.log(`    manifest: ${uploadedManifest.browser_download_url}`);
   return 0;
 }
