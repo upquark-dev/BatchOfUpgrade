@@ -99,6 +99,7 @@ const els = {
   modal: $('modal'),
   modalText: $('modalText'),
   closeModal: $('closeModal'),
+  scanModal: $('scanModal'),
 };
 
 /** The state of the visible tab. */
@@ -364,6 +365,44 @@ function setBusy(kind, on, message) {
   if (message) els.status.textContent = message;
 }
 
+/**
+ * The "扫描中，请耐心等待！" window.
+ *
+ * A scan can take a while (winget asks its sources, npm and pip query their
+ * registries) and the table stays empty meanwhile - without the hint the app
+ * looks stuck. The window closes by itself when the scan is done.
+ *
+ * A COUNTER, not a flag: the three sources can be scanned one after the
+ * other (switching a tab starts a scan), so the hint must stay up until the
+ * LAST running scan is finished. It also closes on failure - a failed scan
+ * must never leave the hint on the screen.
+ *
+ * The user may dismiss it (click / ESC) if a scan hangs; a later scan shows
+ * it again.
+ */
+let pendingScans = 0;
+let scanHintDismissed = false;
+
+function showScanHint() {
+  // a new round of scans starts - the hint may show again
+  if (pendingScans === 0) scanHintDismissed = false;
+  pendingScans += 1;
+  if (!scanHintDismissed) els.scanModal.classList.remove('hidden');
+}
+
+function hideScanHint() {
+  pendingScans = Math.max(0, pendingScans - 1);
+  if (pendingScans === 0) {
+    scanHintDismissed = false;
+    els.scanModal.classList.add('hidden');
+  }
+}
+
+function dismissScanHint() {
+  scanHintDismissed = true;
+  els.scanModal.classList.add('hidden');
+}
+
 function showStatus(text) {
   cur().status = text;
   els.status.textContent = text;
@@ -377,7 +416,11 @@ async function rescan() {
 }
 
 async function scanWinget() {
+  // the startup scan is triggered by switchTab() AND by the call at the end
+  // of this file - without the guard winget would be queried twice
+  if (state.sources.winget.busy) return;
   setBusy('winget', true, '扫描中…（winget 查询源需要几秒）');
+  showScanHint();
   try {
     const result = await api.scanWinget(els.includeUnknown.checked);
     const src = state.sources.winget;
@@ -403,11 +446,14 @@ async function scanWinget() {
     showStatus(`扫描失败：${err && err.message ? err.message : err}`);
   } finally {
     setBusy('winget', false);
+    hideScanHint();
   }
 }
 
 async function scanNpm() {
+  if (state.sources.npm.busy) return;
   setBusy('npm', true, '扫描中…（npm outdated 查询中）');
+  showScanHint();
   try {
     const result = await api.scanNpm();
     const src = state.sources.npm;
@@ -427,11 +473,14 @@ async function scanNpm() {
     showStatus(`扫描失败：${err && err.message ? err.message : err}`);
   } finally {
     setBusy('npm', false);
+    hideScanHint();
   }
 }
 
 async function scanPythons() {
+  if (state.sources.pip.busy) return;
   setBusy('pip', true, '检测 Python 环境中…');
+  showScanHint();
   try {
     const result = await api.scanPythons();
     state.envs = result.envs || [];
@@ -448,6 +497,7 @@ async function scanPythons() {
     showStatus(`检测失败：${err && err.message ? err.message : err}`);
   } finally {
     setBusy('pip', false);
+    hideScanHint();
   }
 }
 
@@ -456,7 +506,9 @@ async function scanPip() {
     render();
     return;
   }
+  if (state.sources.pip.busy) return;
   setBusy('pip', true, '扫描中…（pip 查询中）');
+  showScanHint();
   try {
     const result = await api.scanPip([...state.envChecked], state.indexId);
     const src = state.sources.pip;
@@ -472,6 +524,7 @@ async function scanPip() {
     showStatus(`扫描失败：${err && err.message ? err.message : err}`);
   } finally {
     setBusy('pip', false);
+    hideScanHint();
   }
 }
 
@@ -721,10 +774,16 @@ els.closeModal.addEventListener('click', () => els.modal.classList.add('hidden')
 els.modal.addEventListener('click', (event) => {
   if (event.target === els.modal) els.modal.classList.add('hidden');
 });
+// The scan hint closes by itself - but the user may dismiss it if a scan
+// seems to hang, so nobody gets trapped behind it.
+els.scanModal.addEventListener('click', (event) => {
+  if (event.target === els.scanModal) dismissScanHint();
+});
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   els.modal.classList.add('hidden');
   els.runModal.classList.add('hidden');
+  dismissScanHint();
 });
 // the main process streams the progress of a running upgrade
 api.onUpgradeEvent(onUpgradeEvent);
