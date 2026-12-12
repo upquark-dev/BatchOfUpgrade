@@ -168,6 +168,12 @@ function assemble(target) {
   fs.cpSync(path.join(APP_DIR, 'assets'), path.join(resApp, 'assets'), {
     recursive: true,
   });
+  // The updater helper: it sits next to resources/app, so the app can find it
+  // at runtime (resourcesPath/update.ps1) and replace the whole folder.
+  fs.copyFileSync(
+    path.join(APP_DIR, 'scripts', 'update.ps1'),
+    path.join(target, 'resources', 'update.ps1'),
+  );
   const pkg = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8'));
   fs.writeFileSync(
     path.join(resApp, 'package.json'),

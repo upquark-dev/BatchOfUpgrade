@@ -25,6 +25,14 @@ import { buildRunItems, createRunController, runItems, type RunController, type 
 import { SOURCE_KINDS, findPipIndex, PIP_INDEXES, type Package, type PythonEnv, type SourceKind } from './packages.js';
 import { deriveBaseName, assetPath, resolveAppRoot, resolveUserPath } from './paths.js';
 import { windowTitle } from './title.js';
+import {
+  applyUpdate,
+  checkUpdate,
+  downloadUpdate,
+  manifestUrl,
+  updateWorkDir,
+  waitForHelper,
+} from './updater.js';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -66,6 +74,186 @@ let activeRun: ActiveRun | null = null;
 
 /** Releases a confirmed run that the renderer never started. */
 let pendingTimer: NodeJS.Timeout | null = null;
+
+/** An update flow is running (checking, downloading, replacing). */
+let updateBusy = false;
+
+/** Tell the renderer what the updater is doing. */
+function sendUpdateStatus(state: string, extra: Record<string, unknown> = {}): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('update-status', { state, ...extra });
+  }
+}
+
+/**
+ * Show a native message box - attached to the window when there is one.
+ *
+ * Electron wants either a window or no window at all, never "undefined" as
+ * the window. The window may be gone (the user closed it) while the updater
+ * is still talking, so the choice is made here and not at every call.
+ */
+async function messageBox(
+  options: Electron.MessageBoxOptions,
+): Promise<Electron.MessageBoxReturnValue> {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    return dialog.showMessageBox(mainWindow, options);
+  }
+  return dialog.showMessageBox(options);
+}
+
+/**
+ * Look for a newer version and - when the user agrees - install it.
+ *
+ * The check runs in the background at startup: it must never slow the app
+ * down, and a machine without internet must still start normally (the check
+ * simply fails and nothing happens).
+ */
+async function runUpdateFlow(manual: boolean): Promise<void> {
+  if (updateBusy) return;
+  updateBusy = true;
+  try {
+    sendUpdateStatus('checking');
+    const info = await checkUpdate(app.getVersion(), manifestUrl());
+
+    if (!info.ok) {
+      // A missing manifest is not a broken updater: the server simply has no
+      // update.json yet. Say that instead of showing a raw http error.
+      const reason = info.error || '';
+      const missing = reason.includes('404');
+      const text = missing
+        ? '服务器上还没有更新清单（这通常意味着还没有发布过带自动更新的版本）。'
+        : reason || '无法连接更新服务器';
+      sendUpdateStatus('error', { message: text });
+      if (manual) {
+        await messageBox({
+          type: 'warning',
+          title: '检查更新',
+          message: '检查更新失败',
+          detail: text,
+          buttons: ['确定'],
+        });
+      }
+      return;
+    }
+
+    if (!info.hasUpdate) {
+      sendUpdateStatus('up-to-date', { version: info.latest });
+      if (manual) {
+        await messageBox({
+          type: 'info',
+          title: '检查更新',
+          message: '已是最新版本',
+          detail: `当前版本 ${info.current}`,
+          buttons: ['确定'],
+        });
+      }
+      return;
+    }
+
+    sendUpdateStatus('available', { version: info.latest, notes: info.notes });
+    const choice = await messageBox({
+      type: 'info',
+      title: '发现新版本',
+      message: `发现新版本 ${info.latest}`,
+      detail:
+        `${info.notes ? `${info.notes}\n\n` : ''}` +
+        `当前版本 ${info.current}。立即下载并安装吗？`,
+      buttons: ['立即更新', '稍后'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (choice.response !== 0) {
+      sendUpdateStatus('idle');
+      return;
+    }
+
+    // A development run must never replace the Electron binary it sits on.
+    if (!app.isPackaged) {
+      sendUpdateStatus('error', { message: '开发模式下不执行自动更新' });
+      await messageBox({
+        type: 'info',
+        title: '不执行更新',
+        message: '开发模式下不执行自动更新',
+        detail: `新版本 ${info.latest} 已经可用，但开发运行不能替换自己。`,
+        buttons: ['确定'],
+      });
+      return;
+    }
+
+    sendUpdateStatus('downloading', { version: info.latest, bytes: 0, total: info.size });
+    const result = await downloadUpdate(info, updateWorkDir(), (bytes) => {
+      sendUpdateStatus('downloading', { version: info.latest, bytes, total: info.size });
+    });
+    if (!result.ok || !result.file) {
+      sendUpdateStatus('error', { message: result.error || '下载失败' });
+      await messageBox({
+        type: 'error',
+        title: '更新失败',
+        message: '更新包下载失败',
+        detail: result.error || '',
+        buttons: ['确定'],
+      });
+      return;
+    }
+
+    // The running application cannot replace itself - the helper takes over
+    // after this process is gone.
+    const appDir = path.dirname(process.execPath);
+    try {
+      fs.accessSync(appDir, fs.constants.W_OK);
+    } catch {
+      sendUpdateStatus('error', { message: '程序目录不可写，无法就地更新' });
+      await messageBox({
+        type: 'warning',
+        title: '无法更新',
+        message: '程序目录不可写，无法就地更新',
+        detail:
+          `请把程序放在一个当前用户可写的目录里（例如 D:\\Tools），或手动下载新版本覆盖。\n\n${appDir}`,
+        buttons: ['确定'],
+      });
+      return;
+    }
+
+    sendUpdateStatus('ready', { version: info.latest });
+    const again = await messageBox({
+      type: 'info',
+      title: '更新已下载',
+      message: `新版本 ${info.latest} 已下载完成`,
+      detail: '重启后生效。现在重启吗？',
+      buttons: ['立即重启', '稍后'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (again.response !== 0) {
+      sendUpdateStatus('idle');
+      return;
+    }
+
+    // Hand the job over to the helper. It may only start once it is really
+    // running - otherwise the application would quit and nobody would
+    // replace anything.
+    const handover = applyUpdate(result.file, appDir, process.execPath);
+    const helperUp = await waitForHelper(handover.readyFile);
+    if (!helperUp) {
+      sendUpdateStatus('error', { message: '更新助手未能启动' });
+      await messageBox({
+        type: 'error',
+        title: '更新失败',
+        message: '更新助手未能启动',
+        detail: '程序没有退出，也没有做任何改动。请手动下载新版本覆盖。',
+        buttons: ['确定'],
+      });
+      return;
+    }
+
+    sendUpdateStatus('restarting', { version: info.latest });
+    app.quit();
+  } finally {
+    updateBusy = false;
+  }
+}
 
 /** Resolve the selected package keys across all three sources. */
 function pickAll(selections: Record<string, string[]> | undefined): Package[] {
@@ -319,6 +507,11 @@ function registerIpc(): void {
     return { canceled: true };
   });
 
+  ipcMain.handle('check-update', async () => {
+    void runUpdateFlow(true);
+    return { started: true };
+  });
+
   // The renderer may not know the version (it has no node access), so the
   // main process hands over the finished title - the document title and the
   // window title then always carry the same version.
@@ -342,6 +535,11 @@ app.whenReady().then(() => {
   }
   registerIpc();
   createWindow();
+  // Look for a newer version in the background - never block the start, and
+  // a machine without internet simply does not get an update.
+  setTimeout(() => {
+    void runUpdateFlow(false);
+  }, 8000);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

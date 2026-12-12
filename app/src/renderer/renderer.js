@@ -72,6 +72,8 @@ const els = {
   rescan: $('rescan'),
   includeUnknown: $('includeUnknown'),
   status: $('status'),
+  updateStatus: $('updateStatus'),
+  checkUpdate: $('checkUpdate'),
   envRow: $('envRow'),
   envList: $('envList'),
   envHint: $('envHint'),
@@ -720,6 +722,33 @@ async function doStopRun() {
   }
 }
 
+/**
+ * The updater talks to the user through a native dialog; the top bar only
+ * shows what is going on (a state, never a wall of text).
+ */
+function onUpdateStatus(status) {
+  if (!status || typeof status !== 'object') return;
+  const state = status.state;
+  const version = status.version ? ` ${status.version}` : '';
+  const text = {
+    checking: '正在检查更新…',
+    available: `可更新到${version}`,
+    downloading: '正在下载更新…',
+    ready: `新版本${version}已就绪，重启后生效`,
+    restarting: '正在重启…',
+    'up-to-date': '',
+    idle: '',
+    error: `更新失败：${status.message || ''}`,
+  }[state];
+  if (text) {
+    els.updateStatus.textContent = text;
+    els.updateStatus.classList.remove('hidden');
+  } else {
+    els.updateStatus.textContent = '';
+    els.updateStatus.classList.add('hidden');
+  }
+}
+
 function switchTab(kind) {
   state.tab = kind;
   document.querySelectorAll('.tab').forEach((tab) => {
@@ -791,6 +820,11 @@ document.addEventListener('keydown', (event) => {
 });
 // the main process streams the progress of a running upgrade
 api.onUpgradeEvent(onUpgradeEvent);
+// ... and the state of the updater
+api.onUpdateStatus(onUpdateStatus);
+els.checkUpdate.addEventListener('click', () => {
+  api.checkUpdate();
+});
 
 switchTab('winget');
 updateOutHint();

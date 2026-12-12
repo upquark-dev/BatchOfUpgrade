@@ -32,7 +32,7 @@ BatchOfUpgrade 换了个思路：**把升级过程变成一份你可以先看清
 
 ### 1. 拿到程序
 
-从 [Releases](https://github.com/upquark-dev/BatchOfUpgrade/releases) 下载 **`BatchOfUpgrade-v1.0.2-win-x64.zip`**（约 139 MB），解压后得到一个文件夹。
+从 [Releases](https://github.com/upquark-dev/BatchOfUpgrade/releases) 下载 **`BatchOfUpgrade-v1.1.0-win-x64.zip`**（约 139 MB），解压后得到一个文件夹。
 
 **整个文件夹就是程序**——拷到任意 Windows 电脑双击 `BatchOfUpgrade.exe` 就能用，目标机**不需要**装 Node.js、Python 或任何依赖。
 
@@ -118,6 +118,15 @@ BatchOfUpgrade 会交叉核对磁盘上的真实版本目录，对这种情况�
 - **宁可漏报也绝不误报**——平铺安装目录的应用永远不会被标记；
 - 提示**只是提醒**：包照样留在列表里、照样能勾选，生成的脚本也不变。
 
+### 自动更新
+
+程序启动后会在后台悄悄查一次有没有新版本；**发现新版本会弹系统对话框**告诉你，你点「立即更新」它才会下载，下载完再问你要不要重启。顶栏还有一个「**检查更新**」按钮，随时可以手动查一次。
+
+- **不会偷偷装东西**：检查是后台的，下载和安装都要你亲自点头；
+- **更新的是整个程序文件夹**：你手动加在程序目录里的文件会被新版本覆盖掉；
+- **程序目录要可写**：放在 `C:\Program Files\` 这类需要管理员权限的目录里会更新失败，这时程序会明确告诉你——请把程序挪到一个当前用户可写的目录（比如 `D:\Tools`），或手动下载新版本覆盖；
+- 内网 / 镜像环境可以设环境变量 **`BATCHOFUPGRADE_UPDATE_URL`** 指向自己的更新清单地址（默认是 GitHub Releases 上的 `update.json`）。
+
 ### PyPI 源可切换
 
 pip 扫描可以换源：**官方 PyPI（默认）/ 清华 TUNA / 阿里云 / 中科大 USTC**。
@@ -166,6 +175,13 @@ Windows 上的 npm 是 `npm.cmd` 垫片。程序会**优先找 `npm.cmd` / `npm.
 **Q：会偷偷装东西吗？**
 不会。默认只生成脚本，不执行。程序内直接执行也必须你勾选 + 在原生确认框里点「开始升级」。
 
+**Q：自动更新会覆盖我自己改过的文件吗？**
+会。更新替换的是整个程序文件夹，你手动加在程序目录里的文件会没。想保留就放在程序目录外面。
+
+**Q：更新失败说「程序目录不可写」怎么办？**
+把整个程序文件夹挪到一个当前用户可写的目录（比如 `D:\Tools`），再点「检查更新」。
+`C:\Program Files\` 这种需要管理员权限的目录更新不了。
+
 ## 从源码构建
 
 需要 **Node.js ≥ 22.12.0**（Electron 44 的要求；开发环境用 Node 26 验证过）。
@@ -199,7 +215,7 @@ app/                  Electron 桌面版（当前交付形态）
   src/main/           主进程：调 winget/npm/pip、解析输出、渲染脚本
   src/renderer/       渲染层：三个选项卡 / 勾选 / 筛选 / 排序 / 预览
   assets/             应用图标（icon.svg 是唯一真源）
-  scripts/            打包脚本 + 判据脚本
+  scripts/            打包脚本 + 判据脚本（update.ps1 是自动更新的 helper）
   test/               Node 单测
 src/                  legacy Python + Tkinter 版（保留，不加新功能）
 web/                  早期的网页 UI（已被桌面版取代）

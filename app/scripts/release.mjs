@@ -12,6 +12,7 @@
  * Usage: node scripts/release.mjs [--dry-run] [--notes <file>]
  */
 import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -248,7 +249,7 @@ async function api(token, method, url, body, contentType) {
  * The token never reaches the command line: the Authorization header is piped
  * into curl through stdin ("--header @-").
  */
-function uploadWithCurl(token, uploadUrl, assetName, file) {
+function uploadWithCurl(token, uploadUrl, assetName, file, contentType = 'application/zip') {
   const proxy = readSystemProxy();
   const url = `${uploadUrl}?name=${encodeURIComponent(assetName)}`;
   const args = ['--fail-with-body', '--silent', '--show-error', '--location', '-X', 'POST'];
@@ -257,7 +258,7 @@ function uploadWithCurl(token, uploadUrl, assetName, file) {
     '--header',
     '@-',
     '--header',
-    'Content-Type: application/zip',
+    `Content-Type: ${contentType}`,
     '--header',
     'Accept: application/vnd.github+json',
     '--header',
@@ -286,19 +287,58 @@ function uploadWithCurl(token, uploadUrl, assetName, file) {
 }
 
 /** Upload the asset - with curl if it is there, otherwise with fetch. */
-async function uploadAsset(token, uploadUrl, assetName, file, bytes) {
+async function uploadAsset(token, uploadUrl, assetName, file, bytes, contentType = 'application/zip') {
   const curl = spawnSync('curl.exe', ['--version'], { encoding: 'utf8' });
   if (curl.status === 0) {
     console.log('      uploading with curl.exe (no 5 minute header timeout)');
-    return uploadWithCurl(token, uploadUrl, assetName, file);
+    return uploadWithCurl(token, uploadUrl, assetName, file, contentType);
   }
   return api(
     token,
     'POST',
     `${uploadUrl}?name=${encodeURIComponent(assetName)}`,
     bytes,
-    'application/zip',
+    contentType,
   );
+}
+
+/**
+ * The update manifest.
+ *
+ * The app looks at ONE fixed URL (releases/latest/download/update.json), so
+ * the asset name must never change. It tells the app which version is new,
+ * where to get it and how to prove that the download is intact.
+ */
+const MANIFEST_NAME = 'update.json';
+
+function sha256(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+/** Markdown -> plain text (the native dialog shows no markdown). */
+function toPlainText(markdown) {
+  return markdown
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/^#+\s*/, '')
+        .replace(/\*\*/g, '')
+        .replace(/`/g, '')
+        .replace(/^\s*[-*]\s*/, '· '),
+    )
+    .filter((line) => line.trim())
+    .join('\n');
+}
+
+function buildManifest({ version, owner, repo, assetName, zip, notes }) {
+  return {
+    version,
+    url: `https://github.com/${owner}/${repo}/releases/download/v${version}/${assetName}`,
+    sha256: sha256(zip),
+    size: fs.statSync(zip).size,
+    notes: toPlainText(notes),
+    publishedAt: new Date().toISOString(),
+  };
 }
 
 async function main() {
@@ -366,9 +406,35 @@ async function main() {
   if (!uploadUrl) throw new Error('the release has no upload_url');
   const uploaded = await uploadAsset(token, uploadUrl, assetName, zip, bytes);
 
+  // The update manifest - the app reads it from a FIXED url, so the asset
+  // name must always stay "update.json".
+  const manifest = buildManifest({ version, owner, repo, assetName, zip, notes });
+  const manifestPath = path.join(TMP_DIR, MANIFEST_NAME);
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  console.log(`      manifest: ${manifestPath}`);
+
+  const oldManifest = (release.assets || []).find((a) => a.name === MANIFEST_NAME);
+  if (oldManifest) {
+    console.log(`      replacing the old manifest ${MANIFEST_NAME}`);
+    await api(
+      token,
+      'DELETE',
+      `https://api.github.com/repos/${owner}/${repo}/releases/assets/${oldManifest.id}`,
+    );
+  }
+  const uploadedManifest = await uploadAsset(
+    token,
+    uploadUrl,
+    MANIFEST_NAME,
+    manifestPath,
+    fs.readFileSync(manifestPath),
+    'application/json',
+  );
+
   console.log(`OK: ${uploaded.browser_download_url}`);
   console.log(`    release: ${release.html_url}`);
   console.log(`    asset:   ${uploaded.name} (${(uploaded.size / (1024 * 1024)).toFixed(1)} MB)`);
+  console.log(`    manifest: ${uploadedManifest.browser_download_url}`);
   return 0;
 }
 

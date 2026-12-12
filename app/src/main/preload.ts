@@ -36,4 +36,12 @@ contextBridge.exposeInMainWorld('upgradeApi', {
     return () => ipcRenderer.removeListener('upgrade-event', listener);
   },
   meta: () => ipcRenderer.invoke('meta'),
+  // the updater: the main process owns the dialogs, the renderer only shows
+  // the state and can ask for a check
+  checkUpdate: () => ipcRenderer.invoke('check-update'),
+  onUpdateStatus: (callback: (status: unknown) => void) => {
+    const listener = (_event: unknown, payload: unknown) => callback(payload);
+    ipcRenderer.on('update-status', listener);
+    return () => ipcRenderer.removeListener('update-status', listener);
+  },
 });

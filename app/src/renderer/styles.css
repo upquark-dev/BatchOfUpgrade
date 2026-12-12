@@ -182,6 +182,13 @@ body {
   margin-left: auto;
 }
 
+/* The updater talks to the user here (the native dialog carries the details). */
+.updatestatus {
+  color: var(--accent);
+  margin-left: 12px;
+  white-space: nowrap;
+}
+
 .hint {
   color: var(--muted);
   font-size: 12px;
