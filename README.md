@@ -32,7 +32,7 @@ BatchOfUpgrade 换了个思路：**把升级过程变成一份你可以先看清
 
 ### 1. 拿到程序
 
-从 [Releases](https://github.com/upquark-dev/BatchOfUpgrade/releases) 下载 **`BatchOfUpgrade-v1.0.1-win-x64.zip`**（约 139 MB），解压后得到一个文件夹。
+从 [Releases](https://github.com/upquark-dev/BatchOfUpgrade/releases) 下载 **`BatchOfUpgrade-v1.0.2-win-x64.zip`**（约 139 MB），解压后得到一个文件夹。
 
 **整个文件夹就是程序**——拷到任意 Windows 电脑双击 `BatchOfUpgrade.exe` 就能用，目标机**不需要**装 Node.js、Python 或任何依赖。
 
