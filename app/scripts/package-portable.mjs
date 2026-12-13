@@ -49,7 +49,18 @@ const README = `${APP_NAME} — 绿色便携版（免安装）
 
 运行
 ----
-双击 \`${APP_NAME}.exe\` 即打开图形界面。
+双击 \`Start.cmd\` 即可打开图形界面。
+
+为什么不是直接双击 exe：从网上下载的程序会带一个「来自互联网」的标记，
+而 Windows Defender SmartScreen 会拦截**没有数字签名**、又带这个标记的程序
+（弹「Windows 已保护你的电脑」）。\`Start.cmd\` 会先把这个标记从整个文件夹去掉，
+再打开程序——去掉标记不影响任何安全防护，它只是个下载来源标记。
+
+想直接双击 exe 也可以：弹窗时点「更多信息」→「仍要运行」；
+或者右键 exe → 属性 → 勾上「解除锁定」→ 确定。
+
+另外：程序**自己更新**时下载的新版本不带这个标记，用更新替换过一次之后
+就不会再遇到这个提示了。
 
 三个选项卡
 ----------
@@ -197,6 +208,10 @@ function assemble(target) {
   fs.renameSync(path.join(target, 'electron.exe'), exe);
   writeIcon(exe);
   writeVersion(exe);
+  // The launcher: it removes the "downloaded from the internet" mark from the
+  // folder (Windows Defender SmartScreen blocks an unsigned program that
+  // carries that mark) and then starts the program.
+  fs.copyFileSync(path.join(APP_DIR, 'scripts', 'Start.cmd'), path.join(target, 'Start.cmd'));
   fs.writeFileSync(path.join(target, '说明.txt'), README, 'utf8');
   return true;
 }

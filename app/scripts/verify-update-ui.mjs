@@ -66,7 +66,10 @@ const MANIFEST = {
 };
 
 const server = http.createServer((req, res) => {
-  if (req.url === '/update.json') {
+  // the app asks for the manifest with a cache buster - the path is what
+  // matters here
+  const requestPath = new URL(req.url, `http://127.0.0.1:${server.address().port}`).pathname;
+  if (requestPath === '/update.json') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(MANIFEST));
     return;

@@ -32,11 +32,18 @@ BatchOfUpgrade 换了个思路：**把升级过程变成一份你可以先看清
 
 ### 1. 拿到程序
 
-从 [Releases](https://github.com/upquark-dev/BatchOfUpgrade/releases) 下载 **`BatchOfUpgrade-v1.1.1-win-x64.zip`**（约 139 MB），解压后得到一个文件夹。
+从 [Releases](https://github.com/upquark-dev/BatchOfUpgrade/releases) 下载 **`BatchOfUpgrade-v1.1.2-win-x64.zip`**（约 139 MB），解压后得到一个文件夹。
 
-**整个文件夹就是程序**——拷到任意 Windows 电脑双击 `BatchOfUpgrade.exe` 就能用，目标机**不需要**装 Node.js、Python 或任何依赖。
+**整个文件夹就是程序**——拷到任意 Windows 电脑，双击里面的 **`Start.cmd`** 就能用，目标机**不需要**装 Node.js、Python 或任何依赖。
 
 > ⚠️ 复制时请连同子目录一起拷，别只拷 exe。
+
+> 💡 **为什么是 `Start.cmd` 而不是直接双击 exe？**
+> 从网上下载的程序会带一个「来自互联网」的标记，而 Windows Defender SmartScreen 会拦截**没有数字签名**、又带这个标记的程序——弹「Windows 已保护你的电脑」，双击 exe 根本起不来。
+> `Start.cmd` 会先把这个标记从整个文件夹去掉，再打开程序。标记只是个「下载来源」记录，去掉它不影响任何安全防护。
+>
+> 想直接双击 exe 也行：弹窗时点「**更多信息**」→「**仍要运行**」；或者右键 exe → 属性 → 勾上「**解除锁定**」→ 确定。
+> 另外，程序**自己更新**时下载的新版本不带这个标记，**更新过一次之后就不会再遇到这个提示了**。
 
 也可以自己构建（需要 Node.js ≥ 22.12.0）：
 
@@ -177,6 +184,16 @@ Windows 上的 npm 是 `npm.cmd` 垫片。程序会**优先找 `npm.cmd` / `npm.
 **Q：会偷偷装东西吗？**
 不会。默认只生成脚本，不执行。程序内直接执行也必须你勾选 + 在原生确认框里点「开始升级」。
 
+**Q：双击 exe 弹出「Windows 已保护你的电脑 / Defender SmartScreen 阻止了无法识别的应用」怎么办？**
+这是微软对**未签名 + 网上下载**程序的默认拦截，不是中毒。三种解法：
+
+1. 解压后双击 **`Start.cmd`**——它会先去掉「来自互联网」标记再打开程序（推荐，一次到位）；
+2. 弹窗时点「更多信息」→「仍要运行」；
+3. 右键 exe → 属性 → 勾上「解除锁定」→ 确定；或者对整个文件夹执行
+   `Get-ChildItem '<目录>' -Recurse | Unblock-File`。
+
+程序**自己更新**时下载的新版本不带这个标记，所以更新过一次之后就不会再被拦了。
+
 **Q：自动更新会覆盖我自己改过的文件吗？**
 会。更新替换的是整个程序文件夹，你手动加在程序目录里的文件会没。想保留就放在程序目录外面。
 
@@ -217,7 +234,7 @@ app/                  Electron 桌面版（当前交付形态）
   src/main/           主进程：调 winget/npm/pip、解析输出、渲染脚本
   src/renderer/       渲染层：三个选项卡 / 勾选 / 筛选 / 排序 / 预览
   assets/             应用图标（icon.svg 是唯一真源）
-  scripts/            打包脚本 + 判据脚本（update.ps1 是自动更新的 helper）
+  scripts/            打包脚本 + 判据脚本（update.ps1 是自动更新的 helper，Start.cmd 是绿色版的启动器）
   test/               Node 单测
 src/                  legacy Python + Tkinter 版（保留，不加新功能）
 web/                  早期的网页 UI（已被桌面版取代）
