@@ -106,8 +106,6 @@ const zh = {
   'settings.updates': '更新',
   'settings.updateLabel': '程序更新',
   'btn.checkUpdate': '检查更新',
-  'settings.updateHint':
-    '发现新版本时会弹系统对话框提示；下载和安装都要你亲自确认，不会偷偷替换程序。',
 
   // --- status line --------------------------------------------------------------
   'status.scanningWinget': '扫描中…（winget 查询源需要几秒）',
@@ -318,8 +316,6 @@ const en: Record<MessageKey, string> = {
   'settings.updates': 'Updates',
   'settings.updateLabel': 'Program updates',
   'btn.checkUpdate': 'Check for updates',
-  'settings.updateHint':
-    'A system dialog appears when a new version is found; downloading and installing always need your confirmation - the app never replaces itself silently.',
 
   'status.scanningWinget': 'Scanning... (winget asks its sources, this takes a few seconds)',
   'status.scanningNpm': 'Scanning... (npm outdated is running)',
