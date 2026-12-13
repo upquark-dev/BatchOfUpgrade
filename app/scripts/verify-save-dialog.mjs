@@ -67,7 +67,7 @@ for (const f of fs.readdirSync(TARGET_DIR)) {
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 
-const app = spawn(EXE, [`--remote-debugging-port=${PORT}`], {
+const app = spawn(EXE, [`--remote-debugging-port=${PORT}`, `--user-data-dir=${path.join(ROOT, 'tmp', 'verify-save-dialog-appdata')}`], {
   cwd: path.dirname(EXE),
   env,
   detached: false,

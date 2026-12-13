@@ -12,6 +12,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DEFAULT_LANG, t, type Lang } from './i18n.js';
 import type { Package } from './packages.js';
 
 interface Capture {
@@ -100,17 +101,23 @@ export function parseNpmOutdated(text: string): Package[] {
 }
 
 /** Detect outdated global npm packages. */
-export async function detectNpm(): Promise<{ version: string; packages: Package[]; error?: string }> {
+export async function detectNpm(
+  lang: Lang = DEFAULT_LANG,
+): Promise<{ version: string; packages: Package[]; error?: string }> {
   const npm = findNpm();
   if (!npm) {
-    return { version: '', packages: [], error: '未找到 npm（PATH 中没有 npm.cmd）' };
+    return { version: '', packages: [], error: t(lang, 'npm.err.notFound') };
   }
   const versionRes = await runNpm(['--version']);
   const version = versionRes.stdout.trim() || 'unknown';
 
   const res = await runNpm(['outdated', '--global', '--json']);
   if (res.error) {
-    return { version, packages: [], error: `npm 调用失败：${res.error.message}` };
+    return {
+      version,
+      packages: [],
+      error: t(lang, 'npm.err.callFailed', { error: res.error.message }),
+    };
   }
   let packages: Package[] = [];
   try {
@@ -118,13 +125,16 @@ export async function detectNpm(): Promise<{ version: string; packages: Package[
     packages = parseNpmOutdated(res.stdout);
   } catch (err) {
     const detail = res.stderr.trim() || (err instanceof Error ? err.message : String(err));
-    return { version, packages: [], error: `npm 输出解析失败：${detail}` };
+    return { version, packages: [], error: t(lang, 'npm.err.parseFailed', { detail }) };
   }
   if (res.code !== 0 && !res.stdout.trim()) {
     return {
       version,
       packages: [],
-      error: `npm outdated 失败（exit ${res.code}）：${res.stderr.trim() || '无输出'}`,
+      error: t(lang, 'npm.err.outdatedFailed', {
+        code: String(res.code),
+        output: res.stderr.trim() || t(lang, 'npm.err.noOutput'),
+      }),
     };
   }
   return { version, packages };

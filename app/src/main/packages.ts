@@ -4,6 +4,7 @@
  * The renderer knows nothing about where a package came from - it renders the
  * same table for winget, npm and pip. Only `kind` and the extra fields differ.
  */
+import type { MessageKey } from './i18n.js';
 
 export type SourceKind = 'winget' | 'npm' | 'pip';
 
@@ -74,16 +75,23 @@ export const SECTION_TITLES: Record<SourceKind, string> = {
  */
 export interface PipIndex {
   id: string;
-  label: string;
+  /**
+   * The dictionary key of the display name.
+   *
+   * The name is not a fixed string: the renderer translates it, so the index
+   * list follows the interface language even when the language changes while
+   * the app is open.
+   */
+  labelKey: MessageKey;
   /** Empty for the official index. */
   url: string;
 }
 
 export const PIP_INDEXES: PipIndex[] = [
-  { id: 'default', label: '官方 PyPI（默认）', url: '' },
-  { id: 'tuna', label: '清华 TUNA', url: 'https://pypi.tuna.tsinghua.edu.cn/simple/' },
-  { id: 'aliyun', label: '阿里云', url: 'https://mirrors.aliyun.com/pypi/simple/' },
-  { id: 'ustc', label: '中科大 USTC', url: 'https://pypi.mirrors.ustc.edu.cn/simple/' },
+  { id: 'default', labelKey: 'index.default', url: '' },
+  { id: 'tuna', labelKey: 'index.tuna', url: 'https://pypi.tuna.tsinghua.edu.cn/simple/' },
+  { id: 'aliyun', labelKey: 'index.aliyun', url: 'https://mirrors.aliyun.com/pypi/simple/' },
+  { id: 'ustc', labelKey: 'index.ustc', url: 'https://pypi.mirrors.ustc.edu.cn/simple/' },
 ];
 
 /** Look up an index by id; unknown ids fall back to the official index. */

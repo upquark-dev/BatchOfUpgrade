@@ -36,6 +36,9 @@ contextBridge.exposeInMainWorld('upgradeApi', {
     return () => ipcRenderer.removeListener('upgrade-event', listener);
   },
   meta: () => ipcRenderer.invoke('meta'),
+  // the interface language: the main process owns the dictionary and saves the
+  // choice, the renderer only asks for another one
+  setLang: (lang: string) => ipcRenderer.invoke('set-lang', lang),
   // the updater: the main process owns the dialogs, the renderer only shows
   // the state and can ask for a check
   checkUpdate: () => ipcRenderer.invoke('check-update'),

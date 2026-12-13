@@ -123,7 +123,7 @@ export function readArpEntriesWithDiagnostics(): ArpReadResult {
     try {
       parsed = JSON.parse(raw || '[]');
     } catch {
-      return { entries: [], error: '注册表输出不是合法 JSON' };
+      return { entries: [], error: 'the registry output is not valid JSON' };
     }
     const list = Array.isArray(parsed) ? parsed : [parsed];
     const entries = list

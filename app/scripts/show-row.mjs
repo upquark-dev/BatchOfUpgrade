@@ -34,7 +34,7 @@ delete env.ELECTRON_RUN_AS_NODE;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const app = spawn(EXE, [`--remote-debugging-port=${PORT}`], {
+const app = spawn(EXE, [`--remote-debugging-port=${PORT}`, `--user-data-dir=${path.join(ROOT, 'tmp', 'show-row-appdata')}`], {
   cwd: path.dirname(EXE),
   env,
   stdio: 'ignore',

@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { assertAscii, renderSourceBat } from './bat.js';
 import { validateMode } from './commands.js';
+import { DEFAULT_LANG, t, type Lang } from './i18n.js';
 import { SOURCE_KINDS, type Package, type SourceKind } from './packages.js';
 import { scriptFileName } from './paths.js';
 
@@ -61,9 +62,10 @@ export function writeScripts(
   baseName: string | null | undefined,
   packages: Package[],
   mode: string,
+  lang: Lang = DEFAULT_LANG,
 ): GeneratedScript[] {
   const scripts = buildScripts(packages, mode, baseName);
-  if (!scripts.length) throw new Error('请至少选择一个软件');
+  if (!scripts.length) throw new Error(t(lang, 'err.selectOne'));
   const dir = path.resolve(targetDir);
   for (const script of scripts) {
     const target = path.join(dir, script.fileName);

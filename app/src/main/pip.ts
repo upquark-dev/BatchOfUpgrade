@@ -15,6 +15,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DEFAULT_LANG, t, type Lang } from './i18n.js';
 import type { Package, PythonEnv } from './packages.js';
 
 interface Capture {
@@ -208,6 +209,7 @@ export function parsePipOutdated(text: string, env: PythonEnv, indexUrl = ''): P
 export async function detectPip(
   env: PythonEnv,
   indexUrl = '',
+  lang: Lang = DEFAULT_LANG,
 ): Promise<{ packages: Package[]; error?: string }> {
   const args = env.arg ? [env.arg] : [];
   args.push('-m', 'pip', 'list', '--outdated', '--format=json');
@@ -215,18 +217,28 @@ export async function detectPip(
   if (indexUrl) args.push('-i', indexUrl);
   const res = await runCapture(env.exe, args);
   if (res.error) {
-    return { packages: [], error: `无法运行 ${env.exe} ${env.arg}: ${res.error.message}` };
+    return {
+      packages: [],
+      error: t(lang, 'pip.err.cannotRun', {
+        exe: env.exe,
+        arg: env.arg,
+        error: res.error.message,
+      }),
+    };
   }
   if (res.code !== 0) {
     return {
       packages: [],
-      error: `pip list 失败（exit ${res.code}）：${res.stderr.trim() || '无输出'}`,
+      error: t(lang, 'pip.err.listFailed', {
+        code: String(res.code),
+        output: res.stderr.trim() || t(lang, 'pip.err.noOutput'),
+      }),
     };
   }
   try {
     return { packages: parsePipOutdated(res.stdout, env, indexUrl) };
   } catch (err) {
     const detail = res.stderr.trim() || (err instanceof Error ? err.message : String(err));
-    return { packages: [], error: `pip 输出解析失败：${detail}` };
+    return { packages: [], error: t(lang, 'pip.err.parseFailed', { detail }) };
   }
 }

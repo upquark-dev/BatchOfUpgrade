@@ -70,7 +70,7 @@ for (const f of fs.readdirSync(TARGET_DIR)) fs.unlinkSync(path.join(TARGET_DIR, 
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 
-const app = spawn(EXE, [`--remote-debugging-port=${PORT}`], {
+const app = spawn(EXE, [`--remote-debugging-port=${PORT}`, `--user-data-dir=${path.join(ROOT, 'tmp', 'verify-npm-e2e-appdata')}`], {
   cwd: path.dirname(EXE),
   env,
   stdio: 'ignore',

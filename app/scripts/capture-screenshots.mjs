@@ -42,7 +42,7 @@ delete env.ELECTRON_RUN_AS_NODE;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const app = spawn(EXE, [`--remote-debugging-port=${PORT}`], {
+const app = spawn(EXE, [`--remote-debugging-port=${PORT}`, `--user-data-dir=${path.join(ROOT, 'tmp', 'capture-screenshots-appdata')}`], {
   cwd: path.dirname(EXE),
   env,
   stdio: 'ignore',
@@ -137,6 +137,13 @@ try {
   }
   await sleep(500);
   await shot('screenshot-preview.png');
+
+  // the settings panel - it holds the language option and the update entry
+  await evaluate(`document.getElementById('closeModal').click()`);
+  await sleep(300);
+  await evaluate(`document.getElementById('openSettings').click()`);
+  await sleep(600);
+  await shot('screenshot-settings.png');
 } finally {
   try {
     app.kill();

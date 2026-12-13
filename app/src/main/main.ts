@@ -17,6 +17,7 @@ import path from 'node:path';
 import { captureUpgrade, applyOnDiskHints, parseUpgrades, wingetVersion } from './engine.js';
 import { cleanupStaleLogs } from './cleanup.js';
 import { findOnDiskUpgrades, readArpEntriesWithDiagnostics, type OnDiskHint } from './installed.js';
+import { DEFAULT_LANG, dictionary, normalizeLang, t, type Lang } from './i18n.js';
 import { detectNpm } from './npm.js';
 import { detectPip, findPythons } from './pip.js';
 import { buildScripts, writeScripts } from './generate.js';
@@ -24,6 +25,7 @@ import { validateMode } from './commands.js';
 import { buildRunItems, createRunController, runItems, type RunController, type RunItem } from './runner.js';
 import { SOURCE_KINDS, findPipIndex, PIP_INDEXES, type Package, type PythonEnv, type SourceKind } from './packages.js';
 import { deriveBaseName, assetPath, resolveAppRoot, resolveUserPath } from './paths.js';
+import { initialLang, settingsFilePath, writeLang } from './settings.js';
 import { windowTitle } from './title.js';
 import {
   applyUpdate,
@@ -35,6 +37,22 @@ import {
 } from './updater.js';
 
 let mainWindow: BrowserWindow | null = null;
+
+/**
+ * The interface language.
+ *
+ * The main process owns it: the native dialogs speak it, and the renderer gets
+ * the very same dictionary over IPC - the window and the dialogs can therefore
+ * never use two different languages.
+ *
+ * The choice is saved in the user data folder, so it survives a restart.
+ */
+let currentLang: Lang = DEFAULT_LANG;
+
+/** The file the language is saved in. */
+function settingsFile(): string {
+  return settingsFilePath(app.getPath('userData'));
+}
 
 /**
  * The application icon (window, task bar, Alt-Tab).
@@ -121,16 +139,16 @@ async function runUpdateFlow(manual: boolean): Promise<void> {
       const reason = info.error || '';
       const missing = reason.includes('404');
       const text = missing
-        ? '服务器上还没有更新清单（这通常意味着还没有发布过带自动更新的版本）。'
-        : reason || '无法连接更新服务器';
+        ? t(currentLang, 'dlg.noManifest')
+        : reason || t(currentLang, 'dlg.noServer');
       sendUpdateStatus('error', { message: text });
       if (manual) {
         await messageBox({
           type: 'warning',
-          title: '检查更新',
-          message: '检查更新失败',
+          title: t(currentLang, 'dlg.updateTitle'),
+          message: t(currentLang, 'dlg.updateFailed'),
           detail: text,
-          buttons: ['确定'],
+          buttons: [t(currentLang, 'dlg.ok')],
         });
       }
       return;
@@ -141,10 +159,10 @@ async function runUpdateFlow(manual: boolean): Promise<void> {
       if (manual) {
         await messageBox({
           type: 'info',
-          title: '检查更新',
-          message: '已是最新版本',
-          detail: `当前版本 ${info.current}`,
-          buttons: ['确定'],
+          title: t(currentLang, 'dlg.updateTitle'),
+          message: t(currentLang, 'dlg.upToDate'),
+          detail: t(currentLang, 'dlg.currentVersion', { version: info.current }),
+          buttons: [t(currentLang, 'dlg.ok')],
         });
       }
       return;
@@ -153,12 +171,12 @@ async function runUpdateFlow(manual: boolean): Promise<void> {
     sendUpdateStatus('available', { version: info.latest, notes: info.notes });
     const choice = await messageBox({
       type: 'info',
-      title: '发现新版本',
-      message: `发现新版本 ${info.latest}`,
+      title: t(currentLang, 'dlg.newVersion'),
+      message: t(currentLang, 'dlg.newVersionMessage', { version: info.latest }),
       detail:
         `${info.notes ? `${info.notes}\n\n` : ''}` +
-        `当前版本 ${info.current}。立即下载并安装吗？`,
-      buttons: ['立即更新', '稍后'],
+        t(currentLang, 'dlg.newVersionDetail', { version: info.current }),
+      buttons: [t(currentLang, 'dlg.updateNow'), t(currentLang, 'dlg.later')],
       defaultId: 0,
       cancelId: 1,
       noLink: true,
@@ -170,13 +188,13 @@ async function runUpdateFlow(manual: boolean): Promise<void> {
 
     // A development run must never replace the Electron binary it sits on.
     if (!app.isPackaged) {
-      sendUpdateStatus('error', { message: '开发模式下不执行自动更新' });
+      sendUpdateStatus('error', { message: t(currentLang, 'dlg.devMessage') });
       await messageBox({
         type: 'info',
-        title: '不执行更新',
-        message: '开发模式下不执行自动更新',
-        detail: `新版本 ${info.latest} 已经可用，但开发运行不能替换自己。`,
-        buttons: ['确定'],
+        title: t(currentLang, 'dlg.devTitle'),
+        message: t(currentLang, 'dlg.devMessage'),
+        detail: t(currentLang, 'dlg.devDetail', { version: info.latest }),
+        buttons: [t(currentLang, 'dlg.ok')],
       });
       return;
     }
@@ -186,13 +204,13 @@ async function runUpdateFlow(manual: boolean): Promise<void> {
       sendUpdateStatus('downloading', { version: info.latest, bytes, total: info.size });
     });
     if (!result.ok || !result.file) {
-      sendUpdateStatus('error', { message: result.error || '下载失败' });
+      sendUpdateStatus('error', { message: result.error || t(currentLang, 'dlg.downloadFailed') });
       await messageBox({
         type: 'error',
-        title: '更新失败',
-        message: '更新包下载失败',
+        title: t(currentLang, 'dlg.downloadTitle'),
+        message: t(currentLang, 'dlg.downloadMessage'),
         detail: result.error || '',
-        buttons: ['确定'],
+        buttons: [t(currentLang, 'dlg.ok')],
       });
       return;
     }
@@ -203,14 +221,13 @@ async function runUpdateFlow(manual: boolean): Promise<void> {
     try {
       fs.accessSync(appDir, fs.constants.W_OK);
     } catch {
-      sendUpdateStatus('error', { message: '程序目录不可写，无法就地更新' });
+      sendUpdateStatus('error', { message: t(currentLang, 'dlg.readOnlyMessage') });
       await messageBox({
         type: 'warning',
-        title: '无法更新',
-        message: '程序目录不可写，无法就地更新',
-        detail:
-          `请把程序放在一个当前用户可写的目录里（例如 D:\\Tools），或手动下载新版本覆盖。\n\n${appDir}`,
-        buttons: ['确定'],
+        title: t(currentLang, 'dlg.readOnlyTitle'),
+        message: t(currentLang, 'dlg.readOnlyMessage'),
+        detail: t(currentLang, 'dlg.readOnlyDetail', { dir: appDir }),
+        buttons: [t(currentLang, 'dlg.ok')],
       });
       return;
     }
@@ -218,10 +235,10 @@ async function runUpdateFlow(manual: boolean): Promise<void> {
     sendUpdateStatus('ready', { version: info.latest });
     const again = await messageBox({
       type: 'info',
-      title: '更新已下载',
-      message: `新版本 ${info.latest} 已下载完成`,
-      detail: '重启后生效。现在重启吗？',
-      buttons: ['立即重启', '稍后'],
+      title: t(currentLang, 'dlg.readyTitle'),
+      message: t(currentLang, 'dlg.readyMessage', { version: info.latest }),
+      detail: t(currentLang, 'dlg.readyDetail'),
+      buttons: [t(currentLang, 'dlg.restartNow'), t(currentLang, 'dlg.later')],
       defaultId: 0,
       cancelId: 1,
       noLink: true,
@@ -237,13 +254,13 @@ async function runUpdateFlow(manual: boolean): Promise<void> {
     const handover = applyUpdate(result.file, appDir, process.execPath);
     const helperUp = await waitForHelper(handover.readyFile);
     if (!helperUp) {
-      sendUpdateStatus('error', { message: '更新助手未能启动' });
+      sendUpdateStatus('error', { message: t(currentLang, 'dlg.helperMessage') });
       await messageBox({
         type: 'error',
-        title: '更新失败',
-        message: '更新助手未能启动',
-        detail: '程序没有退出，也没有做任何改动。请手动下载新版本覆盖。',
-        buttons: ['确定'],
+        title: t(currentLang, 'dlg.helperTitle'),
+        message: t(currentLang, 'dlg.helperMessage'),
+        detail: t(currentLang, 'dlg.helperDetail'),
+        buttons: [t(currentLang, 'dlg.ok')],
       });
       return;
     }
@@ -273,8 +290,9 @@ function createWindow(): void {
     height: 640,
     minWidth: 760,
     minHeight: 480,
-    // The title carries the version of the running build (app/package.json).
-    title: windowTitle(app.getVersion()),
+    // The title carries the version of the running build (app/package.json)
+    // and follows the interface language.
+    title: windowTitle(app.getVersion(), currentLang),
     backgroundColor: '#f4f5f7',
     // On Windows an .ico gives the best result (task bar, title bar, Alt-Tab).
     // The file ships next to the app: <appRoot>/assets/icon.ico
@@ -311,7 +329,7 @@ function registerIpc(): void {
     } catch (err) {
       hintError = err instanceof Error ? err.message : String(err);
     }
-    if (hintError) console.error('[winget] 本机版本核对失败:', hintError);
+    if (hintError) console.error('[winget] the on-disk version check failed:', hintError);
     lastScan.winget = applyOnDiskHints(parsed, hints);
     return {
       version,
@@ -327,7 +345,7 @@ function registerIpc(): void {
   });
 
   ipcMain.handle('scan-npm', async () => {
-    const res = await detectNpm();
+    const res = await detectNpm(currentLang);
     if (res.error) {
       lastScan.npm = [];
       return { version: res.version, packages: [], error: res.error };
@@ -349,7 +367,7 @@ function registerIpc(): void {
       if (!lastEnvs.length) lastEnvs = await findPythons();
       const selected = lastEnvs.filter((env) => wanted.has(env.id));
       const results = await Promise.all(
-        selected.map(async (env) => ({ env, res: await detectPip(env, index.url) })),
+        selected.map(async (env) => ({ env, res: await detectPip(env, index.url, currentLang) })),
       );
       const packages: Package[] = [];
       const errors: string[] = [];
@@ -367,7 +385,7 @@ function registerIpc(): void {
     (_event, payload: { selections: Record<string, string[]>; mode: string; base: string }) => {
       const mode = validateMode(payload?.mode ?? 'silent');
       const selected = pickAll(payload?.selections);
-      if (!selected.length) throw new Error('请至少选择一个软件');
+      if (!selected.length) throw new Error(t(currentLang, 'err.selectOne'));
       const scripts = buildScripts(selected, mode, payload?.base);
       return {
         scripts: scripts.map((s) => ({ kind: s.kind, fileName: s.fileName, content: s.content })),
@@ -380,20 +398,20 @@ function registerIpc(): void {
     async (_event, payload: { selections: Record<string, string[]>; mode: string; base: string }) => {
       const mode = validateMode(payload?.mode ?? 'silent');
       const selected = pickAll(payload?.selections);
-      if (!selected.length) throw new Error('请至少选择一个软件');
+      if (!selected.length) throw new Error(t(currentLang, 'err.selectOne'));
       const scripts = buildScripts(selected, mode, payload?.base);
       // The native save dialog decides the directory and the base name; the
       // other sources are derived from it and land in the same directory.
       const { canceled, filePath } = await dialog.showSaveDialog(mainWindow!, {
-        title: '选择保存位置',
+        title: t(currentLang, 'dlg.saveTitle'),
         defaultPath: path.join(outputRoot(), scripts[0].fileName),
-        filters: [{ name: '批处理脚本', extensions: ['bat'] }],
+        filters: [{ name: t(currentLang, 'dlg.saveFilter'), extensions: ['bat'] }],
       });
       if (canceled || !filePath) return { canceled: true, dir: '', scripts: [] };
-      const chosen = resolveUserPath(outputRoot(), filePath);
+      const chosen = resolveUserPath(outputRoot(), filePath, currentLang);
       const dir = path.dirname(chosen);
       const base = deriveBaseName(path.basename(chosen));
-      const written = writeScripts(dir, base, selected, mode);
+      const written = writeScripts(dir, base, selected, mode, currentLang);
       lastOutputDir = dir;
       return {
         canceled: false,
@@ -418,27 +436,35 @@ function registerIpc(): void {
     'start-upgrade',
     async (_event, selections: Record<string, string[]>) => {
       const selected = pickAll(selections);
-      if (!selected.length) throw new Error('请至少选择一个软件');
-      if (activeRun) throw new Error('已有升级正在执行，请先等待结束或停止');
+      if (!selected.length) throw new Error(t(currentLang, 'err.selectOne'));
+      if (activeRun) throw new Error(t(currentLang, 'err.runBusy'));
 
       const lines = [
-        `即将在程序内直接升级 ${selected.length} 个软件：`,
+        t(currentLang, 'dlg.confirmList', { count: selected.length }),
         '',
         ...selected
           .slice(0, 20)
-          .map((p) => `· ${p.name}（${p.current} → ${p.latest}）`),
-        selected.length > 20 ? `…以及另外 ${selected.length - 20} 个` : '',
+          .map((p) =>
+            t(currentLang, 'dlg.confirmItem', {
+              name: p.name,
+              current: p.current,
+              latest: p.latest,
+            }),
+          ),
+        selected.length > 20
+          ? t(currentLang, 'dlg.confirmMore', { count: selected.length - 20 })
+          : '',
         '',
-        '升级会修改系统，部分软件需要管理员权限。',
-        '请先保存正在使用的程序；升级过程中的错误会显示在日志面板里。',
+        t(currentLang, 'dlg.confirmWarn1'),
+        t(currentLang, 'dlg.confirmWarn2'),
       ].filter((l) => l !== '');
       const options = {
         type: 'warning' as const,
-        buttons: ['开始升级', '取消'],
+        buttons: [t(currentLang, 'dlg.startUpgrade'), t(currentLang, 'dlg.cancel')],
         defaultId: 1,
         cancelId: 1,
-        title: '确认升级',
-        message: `确认立即升级 ${selected.length} 个软件？`,
+        title: t(currentLang, 'dlg.confirmTitle'),
+        message: t(currentLang, 'dlg.confirmMessage', { count: selected.length }),
         detail: lines.join('\n'),
       };
       const { response } = mainWindow
@@ -468,7 +494,7 @@ function registerIpc(): void {
   // that not a single line of output is lost.
   ipcMain.handle('begin-upgrade', async () => {
     const run = activeRun;
-    if (!run) throw new Error('没有待执行的升级');
+    if (!run) throw new Error(t(currentLang, 'err.noRun'));
     if (run.started) return { running: true };
     run.started = true;
     if (pendingTimer) {
@@ -485,6 +511,7 @@ function registerIpc(): void {
       onSpawn: (child) => {
         run.controller.child = child;
       },
+      lang: currentLang,
     }).then(() => {
       run.controller.child = null;
       if (activeRun === run) activeRun = null;
@@ -515,16 +542,35 @@ function registerIpc(): void {
   // The renderer may not know the version (it has no node access), so the
   // main process hands over the finished title - the document title and the
   // window title then always carry the same version.
+  //
+  // The dictionary travels with it: the renderer may not fetch anything (the
+  // CSP forbids it) and has no node access, so the main process is the one
+  // place the words live.
   ipcMain.handle('meta', () => ({
     outputRoot: outputRoot(),
     version: app.getVersion(),
-    title: windowTitle(app.getVersion()),
+    title: windowTitle(app.getVersion(), currentLang),
+    lang: currentLang,
+    strings: dictionary(currentLang),
   }));
+
+  // The user picked another language in the settings panel: remember it, tell
+  // the window about it and hand the new dictionary back to the renderer.
+  ipcMain.handle('set-lang', (_event, lang: unknown) => {
+    currentLang = normalizeLang(lang);
+    writeLang(settingsFile(), currentLang);
+    const title = windowTitle(app.getVersion(), currentLang);
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setTitle(title);
+    return { lang: currentLang, strings: dictionary(currentLang), title };
+  });
 }
 
 app.whenReady().then(() => {
   // No default menu bar (the Tkinter version had none) - the window is the UI.
   Menu.setApplicationMenu(null);
+  // The language the user picked last time - read BEFORE the window is created,
+  // so the title bar is right from the very first frame.
+  currentLang = initialLang(settingsFile());
   // Log files of an interrupted upgrade run stay behind in %TEMP%; remove the
   // stale ones so they cannot pile up over time.
   try {

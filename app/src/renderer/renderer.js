@@ -8,32 +8,65 @@
  *
  * Packages are referenced by their stable key (shipped with the package record),
  * so the main process and the renderer always agree on what is selected.
+ *
+ * THE WORDS LIVE IN THE MAIN PROCESS: the renderer has no node access and may
+ * not fetch anything (the CSP forbids it), so the dictionary of the chosen
+ * language arrives over IPC (see i18n.ts). Every text on the screen is looked
+ * up in that dictionary - the Chinese strings that are still in index.html are
+ * only the fallback for the moment before the dictionary arrives.
  */
 const api = window.upgradeApi;
 
 const TABS = ['winget', 'npm', 'pip'];
 
+/**
+ * The dictionary of the chosen language.
+ *
+ * `lang` is the language, `strings` the words (key -> text). Both come from
+ * the main process, which owns the one and only dictionary.
+ */
+const I18N = { lang: 'zh', strings: {} };
+
+/** The text of one message in the chosen language. */
+function t(key, params) {
+  const text = I18N.strings[key];
+  if (typeof text !== 'string') return key;
+  if (!params) return text;
+  return text.replace(/\{(\w+)\}/g, (whole, name) =>
+    Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : whole,
+  );
+}
+
+/** The columns of every source: [field, dictionary key of the title]. */
 const COLUMNS = {
   winget: [
-    ['name', '名称'],
-    ['current', '当前版本'],
-    ['latest', '可用版本'],
-    ['detail', '源'],
-    ['id', '包 ID'],
+    ['name', 'col.name'],
+    ['current', 'col.current'],
+    ['latest', 'col.latest'],
+    ['detail', 'col.source'],
+    ['id', 'col.id'],
   ],
   npm: [
-    ['name', '包名'],
-    ['current', '当前版本'],
-    ['latest', '可用版本'],
-    ['detail', '作用域'],
+    ['name', 'col.package'],
+    ['current', 'col.current'],
+    ['latest', 'col.latest'],
+    ['detail', 'col.scope'],
   ],
   pip: [
-    ['name', '包名'],
-    ['current', '当前版本'],
-    ['latest', '可用版本'],
-    ['detail', '环境'],
+    ['name', 'col.package'],
+    ['current', 'col.current'],
+    ['latest', 'col.latest'],
+    ['detail', 'col.env'],
   ],
 };
+
+/**
+ * The values of the "detail" column that are words of the app and not data.
+ *
+ * Everything else in that column is a proper name (the winget source, the
+ * Python environment) and stays as it is.
+ */
+const DETAIL_KEYS = { global: 'scope.global' };
 
 const state = {
   tab: 'winget',
@@ -44,13 +77,14 @@ const state = {
   },
   envs: [],
   envChecked: new Set(),
-  envNote: '',
   indexes: [],
   indexId: 'default',
   /** An in-app upgrade is running. */
   runActive: false,
   /** The lines of the upgrade log panel. */
   runLines: [],
+  /** The last state the updater reported (re-rendered on a language change). */
+  updateStatus: null,
 };
 
 function newSource() {
@@ -60,7 +94,14 @@ function newSource() {
     filter: '',
     sortCol: '',
     sortRev: false,
-    status: '准备中…',
+    /**
+     * The status line of this source - SEGMENTS, not a finished string.
+     *
+     * The segments are looked up when they are shown, so switching the
+     * language rewrites the status line in the new language instead of
+     * leaving the old one on the screen.
+     */
+    status: [{ key: 'status.preparing' }],
     scanned: false,
     busy: false,
   };
@@ -105,11 +146,24 @@ const els = {
   modalText: $('modalText'),
   closeModal: $('closeModal'),
   scanModal: $('scanModal'),
+  langChoice: [...document.querySelectorAll('input[name="lang"]')],
 };
 
 /** The state of the visible tab. */
 function cur() {
   return state.sources[state.tab];
+}
+
+/** The status line of a source, in the chosen language. */
+function statusText(src) {
+  return src.status.map((seg) => t(seg.key, seg.params)).join(t('status.separator'));
+}
+
+/** Set the status line of one source (and show it when it is the visible one). */
+function setStatus(kind, segments) {
+  const src = state.sources[kind];
+  src.status = segments;
+  if (kind === state.tab) els.status.textContent = statusText(src);
 }
 
 /** Natural sort key for version-like strings (dots/underscores/dashes/plus). */
@@ -169,6 +223,14 @@ function visibleRows() {
   return rows;
 }
 
+/** The text of a table cell (the "detail" column may carry a word of the app). */
+function cellText(pkg, field) {
+  const value = pkg[field] ?? '';
+  if (field !== 'detail') return value;
+  const key = DETAIL_KEYS[value];
+  return key ? t(key) : value;
+}
+
 function renderHead() {
   const src = cur();
   const cols = COLUMNS[state.tab];
@@ -178,7 +240,7 @@ function renderHead() {
   const box = document.createElement('input');
   box.type = 'checkbox';
   box.id = 'checkAll';
-  box.title = '全选 / 全不选';
+  box.title = t('col.checkAll');
   box.addEventListener('change', () => {
     const on = box.checked;
     visibleRows().forEach(({ pkg }) => {
@@ -189,12 +251,12 @@ function renderHead() {
   });
   thPick.appendChild(box);
   head.appendChild(thPick);
-  for (const [field, label] of cols) {
+  for (const [field, labelKey] of cols) {
     const th = document.createElement('th');
     th.className = 'sortable';
     th.dataset.sort = field;
     const arrow = src.sortCol === field ? (src.sortRev ? ' ↓' : ' ↑') : '';
-    th.textContent = label + arrow;
+    th.textContent = t(labelKey) + arrow;
     th.addEventListener('click', () => {
       if (src.sortCol === field) src.sortRev = !src.sortRev;
       else {
@@ -218,7 +280,7 @@ function renderEnvs() {
   if (!state.envs.length) {
     const span = document.createElement('span');
     span.className = 'hint';
-    span.textContent = state.envNote || '未检测到 Python 环境';
+    span.textContent = t('env.none');
     els.envList.appendChild(span);
     els.envHint.textContent = '';
     return;
@@ -250,7 +312,7 @@ function renderEnvs() {
     label.append(box, text);
     els.envList.appendChild(label);
   }
-  els.envHint.textContent = `已选 ${state.envChecked.size} 个环境`;
+  els.envHint.textContent = t('env.selected', { count: state.envChecked.size });
 }
 
 function renderIndexes() {
@@ -275,12 +337,12 @@ function renderIndexes() {
       scanPip();
     });
     const text = document.createElement('span');
-    text.textContent = index.label;
+    text.textContent = t(index.labelKey);
     label.append(box, text);
     els.indexList.appendChild(label);
   }
   const current = state.indexes.find((i) => i.id === state.indexId);
-  els.indexHint.textContent = current && current.url ? current.url : '（官方源，不加 -i）';
+  els.indexHint.textContent = current && current.url ? current.url : t('index.official');
 }
 
 function render() {
@@ -310,10 +372,10 @@ function render() {
     const cells = [];
     for (const [field] of COLUMNS[state.tab]) {
       const td = document.createElement('td');
-      td.textContent = pkg[field] ?? '';
+      td.textContent = cellText(pkg, field);
       if (field === 'current' || field === 'latest') td.className = 'num';
       if (field === 'id') td.className = 'id';
-      if (field === 'detail') td.title = pkg[field] ?? '';
+      if (field === 'detail') td.title = cellText(pkg, field);
       cells.push(td);
     }
 
@@ -322,11 +384,11 @@ function render() {
     // package stays listed as upgradable.
     if (pkg.onDiskVersion) {
       tr.classList.add('on-disk');
-      tr.title = `本机已存在版本 ${pkg.onDiskVersion}，可能已由应用自身更新`;
+      tr.title = t('row.onDiskTitle', { version: pkg.onDiskVersion });
       const mark = document.createElement('span');
       mark.className = 'ondisk-mark';
-      mark.textContent = '本机已有';
-      mark.title = `安装目录中已存在 ${pkg.onDiskVersion}，升级前建议先确认`;
+      mark.textContent = t('row.onDiskBadge');
+      mark.title = t('row.onDiskBadgeTitle', { version: pkg.onDiskVersion });
       cells[0].appendChild(mark);
     }
 
@@ -335,7 +397,7 @@ function render() {
   }
 
   els.empty.classList.toggle('hidden', rows.length > 0);
-  els.empty.textContent = state.tab === 'pip' ? '请先勾选 Python 环境' : '没有可升级的软件';
+  els.empty.textContent = state.tab === 'pip' ? t('empty.selectEnv') : t('empty.none');
   refreshCount();
 }
 
@@ -345,7 +407,7 @@ function totalChecked() {
 }
 
 function refreshCount() {
-  els.selCount.textContent = `已选 ${totalChecked()} 个`;
+  els.selCount.textContent = t('sel.count', { count: totalChecked() });
   const rows = visibleRows();
   const all = rows.length > 0 && rows.every(({ pkg }) => cur().checked.has(pkg.key));
   const box = document.getElementById('checkAll');
@@ -361,13 +423,13 @@ function refreshRunButton() {
   els.runNow.disabled = state.runActive || totalChecked() === 0;
 }
 
-function setBusy(kind, on, message) {
+function setBusy(kind, on, key, params) {
   state.sources[kind].busy = on;
   const busy = cur().busy;
   els.rescan.disabled = busy;
   els.preview.disabled = busy;
   els.generate.disabled = busy;
-  if (message) els.status.textContent = message;
+  if (key) setStatus(kind, [{ key, params: params || {} }]);
 }
 
 /**
@@ -382,8 +444,8 @@ function setBusy(kind, on, message) {
  * LAST running scan is finished. It also closes on failure - a failed scan
  * must never leave the hint on the screen.
  *
- * The user may dismiss it (click / ESC) if a scan hangs; a later scan shows
- * it again.
+ * The user may dismiss it (click / ESC) if a scan hangs; a later scan shows it
+ * again.
  */
 let pendingScans = 0;
 let scanHintDismissed = false;
@@ -408,11 +470,6 @@ function dismissScanHint() {
   els.scanModal.classList.add('hidden');
 }
 
-function showStatus(text) {
-  cur().status = text;
-  els.status.textContent = text;
-}
-
 async function rescan() {
   if (cur().busy) return;
   if (state.tab === 'winget') return scanWinget();
@@ -424,7 +481,7 @@ async function scanWinget() {
   // the startup scan is triggered by switchTab() AND by the call at the end
   // of this file - without the guard winget would be queried twice
   if (state.sources.winget.busy) return;
-  setBusy('winget', true, '扫描中…（winget 查询源需要几秒）');
+  setBusy('winget', true, 'status.scanningWinget');
   showScanHint();
   try {
     const result = await api.scanWinget(els.includeUnknown.checked);
@@ -434,21 +491,23 @@ async function scanWinget() {
     src.scanned = true;
     render();
     const hints = result.hints || [];
-    let status = `winget ${result.version}｜发现 ${src.packages.length} 个可升级包`;
+    const segments = [
+      { key: 'status.wingetFound', params: { version: result.version, count: src.packages.length } },
+    ];
     if (hints.length) {
       const ids = hints.map((h) => h.id).join('、');
-      status += `｜注意：${ids} 的新版本似乎已在本机（应用自带更新），升级前建议先确认`;
+      segments.push({ key: 'status.wingetOnDisk', params: { ids } });
     }
     if (result.hintError) {
       // the cross-check could not run - say so instead of pretending it found nothing
-      status += '｜本机版本核对未生效（读不到安装信息），无法判断是否已存在新版本';
+      segments.push({ key: 'status.hintFailed' });
     }
-    showStatus(status);
+    setStatus('winget', segments);
   } catch (err) {
     state.sources.winget.packages = [];
     state.sources.winget.checked = new Set();
     render();
-    showStatus(`扫描失败：${err && err.message ? err.message : err}`);
+    setStatus('winget', [{ key: 'status.scanFailed', params: { error: errText(err) } }]);
   } finally {
     setBusy('winget', false);
     hideScanHint();
@@ -457,7 +516,7 @@ async function scanWinget() {
 
 async function scanNpm() {
   if (state.sources.npm.busy) return;
-  setBusy('npm', true, '扫描中…（npm outdated 查询中）');
+  setBusy('npm', true, 'status.scanningNpm');
   showScanHint();
   try {
     const result = await api.scanNpm();
@@ -466,16 +525,18 @@ async function scanNpm() {
     src.checked = new Set();
     src.scanned = true;
     render();
-    showStatus(
-      result.error
-        ? `npm 不可用：${result.error}`
-        : `npm ${result.version}｜发现 ${src.packages.length} 个可升级的全局包`,
-    );
+    if (result.error) {
+      setStatus('npm', [{ key: 'status.npmUnavailable', params: { error: result.error } }]);
+    } else {
+      setStatus('npm', [
+        { key: 'status.npmFound', params: { version: result.version, count: src.packages.length } },
+      ]);
+    }
   } catch (err) {
     state.sources.npm.packages = [];
     state.sources.npm.checked = new Set();
     render();
-    showStatus(`扫描失败：${err && err.message ? err.message : err}`);
+    setStatus('npm', [{ key: 'status.scanFailed', params: { error: errText(err) } }]);
   } finally {
     setBusy('npm', false);
     hideScanHint();
@@ -484,7 +545,7 @@ async function scanNpm() {
 
 async function scanPythons() {
   if (state.sources.pip.busy) return;
-  setBusy('pip', true, '检测 Python 环境中…');
+  setBusy('pip', true, 'status.detectingEnvs');
   showScanHint();
   try {
     const result = await api.scanPythons();
@@ -492,14 +553,15 @@ async function scanPythons() {
     state.indexes = result.indexes || [];
     state.indexId = state.indexes.length ? state.indexes[0].id : 'default';
     state.envChecked = new Set();
-    state.envNote = state.envs.length ? '' : '未检测到 Python 环境';
     state.sources.pip.packages = [];
     state.sources.pip.checked = new Set();
     state.sources.pip.scanned = true;
     render();
-    showStatus(`检测到 ${state.envs.length} 个 Python 环境｜勾选后扫描过期包`);
+    setStatus('pip', [
+      { key: 'status.envFound', params: { count: state.envs.length } },
+    ]);
   } catch (err) {
-    showStatus(`检测失败：${err && err.message ? err.message : err}`);
+    setStatus('pip', [{ key: 'status.detectFailed', params: { error: errText(err) } }]);
   } finally {
     setBusy('pip', false);
     hideScanHint();
@@ -512,7 +574,7 @@ async function scanPip() {
     return;
   }
   if (state.sources.pip.busy) return;
-  setBusy('pip', true, '扫描中…（pip 查询中）');
+  setBusy('pip', true, 'status.scanningPip');
   showScanHint();
   try {
     const result = await api.scanPip([...state.envChecked], state.indexId);
@@ -520,13 +582,34 @@ async function scanPip() {
     src.packages = result.packages || [];
     src.checked = new Set([...src.checked].filter((key) => src.packages.some((p) => p.key === key)));
     render();
-    const errors = result.errors && result.errors.length ? `｜${result.errors.join('；')}` : '';
-    const indexLabel = result.index && result.index.label ? result.index.label : '';
-    showStatus(
-      `已选 ${state.envChecked.size} 个 Python 环境｜${indexLabel}｜发现 ${src.packages.length} 个可升级包${errors}`,
-    );
+    const indexLabel = result.index && result.index.labelKey ? t(result.index.labelKey) : '';
+    setStatus('pip', [
+      {
+        key: 'status.pipFound',
+        params: {
+          envs: state.envChecked.size,
+          index: indexLabel,
+          count: src.packages.length,
+        },
+      },
+    ]);
+    if (result.errors && result.errors.length) {
+      // the raw errors of the environments are shown as they are - they are
+      // already in the language of the app
+      setStatus('pip', [
+        {
+          key: 'status.pipFound',
+          params: {
+            envs: state.envChecked.size,
+            index: indexLabel,
+            count: src.packages.length,
+          },
+        },
+        { key: 'status.pipErrors', params: { errors: result.errors.join('; ') } },
+      ]);
+    }
   } catch (err) {
-    showStatus(`扫描失败：${err && err.message ? err.message : err}`);
+    setStatus('pip', [{ key: 'status.scanFailed', params: { error: errText(err) } }]);
   } finally {
     setBusy('pip', false);
     hideScanHint();
@@ -557,30 +640,19 @@ function scriptNames() {
 
 function updateOutHint() {
   const names = scriptNames();
-  els.outHint.textContent =
-    `（另存为对话框的默认名；每个来源一个脚本：${names.winget} / ${names.npm} / ${names.pip}）`;
+  els.outHint.textContent = t('out.hint', {
+    names: `${names.winget} / ${names.npm} / ${names.pip}`,
+  });
 }
 
-/**
- * The page title (and with it the window title) carries the version of the
- * running build.
- *
- * The renderer has no node access, so it cannot read the version itself: the
- * main process hands over the finished title. Writing document.title updates
- * the title of the BrowserWindow as well.
- */
-async function applyTitle() {
-  try {
-    const meta = await api.meta();
-    if (meta && meta.title) document.title = meta.title;
-  } catch {
-    /* keep the static title from index.html */
-  }
+/** The text of an error that came over IPC. */
+function errText(err) {
+  return err && err.message ? err.message : String(err);
 }
 
 async function doPreview() {
   if (!totalChecked()) {
-    els.status.textContent = '请先勾选至少一个软件';
+    els.status.textContent = t('status.needSelection');
     return;
   }
   try {
@@ -591,27 +663,32 @@ async function doPreview() {
     els.modalText.textContent = text;
     els.modal.classList.remove('hidden');
   } catch (err) {
-    els.status.textContent = `无法预览：${err && err.message ? err.message : err}`;
+    els.status.textContent = t('status.previewFailed', { error: errText(err) });
   }
 }
 
 async function doGenerate() {
   if (!totalChecked()) {
-    els.status.textContent = '请先勾选至少一个软件';
+    els.status.textContent = t('status.needSelection');
     return;
   }
   try {
     const result = await api.generate(selections(), currentMode(), baseName());
     if (result && result.canceled) {
-      els.status.textContent = '已取消，未生成文件';
+      els.status.textContent = t('status.canceledNoFile');
       return;
     }
     const scripts = result.scripts || [];
-    els.status.textContent =
-      `已生成 ${scripts.length} 个脚本（${result.dir}）：` +
-      scripts.map((s) => `${s.fileName}(${s.count} 条)`).join('  ');
+    const list = scripts
+      .map((s) => `${s.fileName}(${t('count.items', { count: s.count })})`)
+      .join('  ');
+    els.status.textContent = t('status.generated', {
+      count: scripts.length,
+      dir: result.dir,
+      list,
+    });
   } catch (err) {
-    els.status.textContent = `生成失败：${err && err.message ? err.message : err}`;
+    els.status.textContent = t('status.generateFailed', { error: errText(err) });
   }
 }
 
@@ -619,7 +696,7 @@ async function doOpenFolder() {
   try {
     await api.openFolder();
   } catch (err) {
-    els.status.textContent = `无法打开：${err && err.message ? err.message : err}`;
+    els.status.textContent = t('status.openFailed', { error: errText(err) });
   }
 }
 
@@ -641,9 +718,9 @@ function appendRunLine(text) {
  * package manager reported it.
  */
 function exitCodeText(code) {
-  if (code === null || code === undefined) return '无退出码';
+  if (code === null || code === undefined) return t('run.noExitCode');
   const signed = code > 2147483647 ? code - 4294967296 : code;
-  return `退出码 ${signed}`;
+  return t('run.exitCode', { code: signed });
 }
 
 function onUpgradeEvent(event) {
@@ -656,7 +733,7 @@ function onUpgradeEvent(event) {
     appendRunLine(event.text);
   } else if (event.type === 'done') {
     if (event.cancelled) {
-      appendRunLine(`[CANCEL] ${event.label}：${event.error || '已取消，未执行'}`);
+      appendRunLine(`[CANCEL] ${event.label}：${event.error || t('run.canceledNotExecuted')}`);
     } else if (event.ok) {
       appendRunLine(`[ OK ] ${event.label}`);
     } else {
@@ -670,26 +747,34 @@ function onUpgradeEvent(event) {
   } else if (event.type === 'summary') {
     appendRunLine('');
     appendRunLine(
-      `完成：成功 ${event.ok}，失败 ${event.failed}，取消 ${event.cancelled}，共 ${event.total}`,
+      t('run.summary', {
+        ok: event.ok,
+        failed: event.failed,
+        cancelled: event.cancelled,
+        total: event.total,
+      }),
     );
     state.runActive = false;
     els.stopRun.disabled = false;
     refreshRunButton();
-    els.status.textContent =
-      `升级结束：成功 ${event.ok}，失败 ${event.failed}，取消 ${event.cancelled}（建议重新扫描确认版本）`;
+    els.status.textContent = t('status.runDone', {
+      ok: event.ok,
+      failed: event.failed,
+      cancelled: event.cancelled,
+    });
   }
 }
 
 async function doRunNow() {
   if (!totalChecked()) {
-    els.status.textContent = '请先勾选至少一个软件';
+    els.status.textContent = t('status.needSelection');
     return;
   }
   els.runNow.disabled = true;
   try {
     const result = await api.startUpgrade(selections());
     if (!result || !result.started) {
-      els.status.textContent = '已取消，未执行任何升级';
+      els.status.textContent = t('status.runCanceled');
       refreshRunButton();
       return;
     }
@@ -711,7 +796,7 @@ async function doRunNow() {
     } catch {
       /* nothing to release */
     }
-    els.status.textContent = `无法启动升级：${err && err.message ? err.message : err}`;
+    els.status.textContent = t('status.runStartFailed', { error: errText(err) });
   }
 }
 
@@ -719,9 +804,9 @@ async function doStopRun() {
   els.stopRun.disabled = true;
   try {
     await api.cancelUpgrade();
-    appendRunLine('— 已请求停止 —');
+    appendRunLine(t('run.stopRequested'));
   } catch (err) {
-    els.status.textContent = `无法停止：${err && err.message ? err.message : err}`;
+    els.status.textContent = t('status.stopFailed', { error: errText(err) });
   }
 }
 
@@ -736,18 +821,18 @@ async function doStopRun() {
  */
 function onUpdateStatus(status) {
   if (!status || typeof status !== 'object') return;
-  const state = status.state;
+  state.updateStatus = status;
   const version = status.version ? ` ${status.version}` : '';
   const text = {
-    checking: '正在检查更新…',
-    available: `可更新到${version}`,
-    downloading: '正在下载更新…',
-    ready: `新版本${version}已就绪，重启后生效`,
-    restarting: '正在重启…',
+    checking: t('update.checking'),
+    available: t('update.available', { version }),
+    downloading: t('update.downloading'),
+    ready: t('update.ready', { version }),
+    restarting: t('update.restarting'),
     'up-to-date': '',
     idle: '',
-    error: `更新失败：${status.message || ''}`,
-  }[state];
+    error: t('update.failed', { message: status.message || '' }),
+  }[status.state];
   if (text) {
     els.updateStatus.textContent = text;
     els.updateStatus.classList.remove('hidden');
@@ -755,7 +840,8 @@ function onUpdateStatus(status) {
     els.updateStatus.textContent = '';
     els.updateStatus.classList.add('hidden');
   }
-  const waiting = state === 'available' || state === 'downloading' || state === 'ready';
+  const waiting =
+    status.state === 'available' || status.state === 'downloading' || status.state === 'ready';
   els.openSettings.classList.toggle('has-update', waiting);
 }
 
@@ -770,15 +856,73 @@ function closeSettings() {
   els.settingsModal.classList.add('hidden');
 }
 
+// --- the language -----------------------------------------------------------------
+/**
+ * The words of the static texts (index.html).
+ *
+ * Every element that carries a data-i18n attribute gets the text of that key.
+ * The Chinese text in the HTML is only the fallback for the moment before the
+ * dictionary arrives.
+ */
+function applyStaticI18n() {
+  if (!Object.keys(I18N.strings).length) return;
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    el.textContent = t(el.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    el.title = t(el.dataset.i18nTitle);
+  });
+}
+
+/** Mark the language of the settings panel. */
+function applyLangChoice() {
+  els.langChoice.forEach((box) => {
+    box.checked = box.value === I18N.lang;
+  });
+}
+
+/**
+ * Take over a dictionary that came from the main process.
+ *
+ * Everything that is on the screen is rebuilt in the new language: the static
+ * texts, the table, the status line and the state of the updater.
+ */
+function applyLang(result) {
+  if (!result) return;
+  if (result.lang) I18N.lang = result.lang;
+  if (result.strings) I18N.strings = result.strings;
+  document.documentElement.lang = I18N.lang === 'en' ? 'en' : 'zh-CN';
+  applyStaticI18n();
+  applyLangChoice();
+  render();
+  updateOutHint();
+  els.status.textContent = statusText(cur());
+  if (state.updateStatus) onUpdateStatus(state.updateStatus);
+  if (result.title) document.title = result.title;
+}
+
+/** The user picked another language in the settings panel. */
+async function chooseLang(lang) {
+  try {
+    const result = await api.setLang(lang);
+    applyLang(result);
+  } catch (err) {
+    els.status.textContent = t('status.languageFailed', { error: errText(err) });
+  }
+}
+
 function switchTab(kind) {
   state.tab = kind;
-  document.querySelectorAll('.tab').forEach((tab) => {
+  document.querySelectorAll('.tab[data-tab]').forEach((tab) => {
     tab.classList.toggle('active', tab.dataset.tab === kind);
   });
   // "--include-unknown" only exists for winget.
   els.includeUnknown.disabled = kind !== 'winget';
   els.filter.value = cur().filter;
-  els.status.textContent = cur().status;
+  els.status.textContent = statusText(cur());
   render();
   // a tab that was never scanned scans itself the first time it is opened
   if (!cur().scanned) rescan();
@@ -854,8 +998,34 @@ els.settingsModal.addEventListener('click', (event) => {
 els.checkUpdate.addEventListener('click', () => {
   api.checkUpdate();
 });
+// the language of the interface
+els.langChoice.forEach((box) => {
+  box.addEventListener('change', () => {
+    if (!box.checked) return;
+    void chooseLang(box.value);
+  });
+});
 
-switchTab('winget');
-updateOutHint();
-applyTitle();
-scanWinget();
+/**
+ * The start.
+ *
+ * The dictionary comes first: every text on the screen is looked up in it, so
+ * the window must not be built before the words are there.
+ */
+async function boot() {
+  try {
+    const meta = await api.meta();
+    if (meta && meta.title) document.title = meta.title;
+    if (meta && meta.lang) I18N.lang = meta.lang;
+    if (meta && meta.strings) I18N.strings = meta.strings;
+  } catch {
+    /* keep the static texts of index.html */
+  }
+  applyStaticI18n();
+  applyLangChoice();
+  switchTab('winget');
+  updateOutHint();
+  scanWinget();
+}
+
+void boot();

@@ -6,6 +6,7 @@
  * running from source), and it is always forced to end in .bat.
  */
 import path from 'node:path';
+import { DEFAULT_LANG, t, type Lang } from './i18n.js';
 import type { SourceKind } from './packages.js';
 
 /** Base name of the generated scripts (one file per source). */
@@ -54,9 +55,13 @@ export function deriveBaseName(fileName: string | null | undefined): string {
  * purpose - but it still forces the .bat suffix. A relative path stays inside
  * rootDir.
  */
-export function resolveUserPath(rootDir: string, raw: string | null | undefined): string {
+export function resolveUserPath(
+  rootDir: string,
+  raw: string | null | undefined,
+  lang: Lang = DEFAULT_LANG,
+): string {
   const name = (raw ?? '').trim();
-  if (!name) throw new Error('未选择保存位置');
+  if (!name) throw new Error(t(lang, 'err.noSavePath'));
   const root = path.resolve(rootDir);
   const candidate = path.isAbsolute(name) ? path.resolve(name) : path.resolve(root, name);
   if (path.extname(candidate).toLowerCase() !== '.bat') {
@@ -71,12 +76,16 @@ export function resolveUserPath(rootDir: string, raw: string | null | undefined)
  *
  * Throws when the resolved path escapes rootDir.
  */
-export function safeOutPath(rootDir: string, raw?: string | null): string {
+export function safeOutPath(
+  rootDir: string,
+  raw?: string | null,
+  lang: Lang = DEFAULT_LANG,
+): string {
   const root = path.resolve(rootDir);
   const name = (raw ?? '').trim() || scriptFileName('', 'winget');
   const candidate = path.isAbsolute(name) ? path.resolve(name) : path.resolve(root, name);
   if (candidate !== root && !candidate.startsWith(root + path.sep)) {
-    throw new Error('输出路径必须留在程序目录内');
+    throw new Error(t(lang, 'err.outputOutside'));
   }
   if (path.extname(candidate).toLowerCase() !== '.bat') {
     const ext = path.extname(candidate);

@@ -22,6 +22,7 @@
  */
 import { spawn } from 'node:child_process';
 import { upgradeArgs } from './commands.js';
+import { DEFAULT_LANG, t, type Lang } from './i18n.js';
 import { explainPipFailure } from './pipError.js';
 import type { Package, SourceKind } from './packages.js';
 
@@ -101,6 +102,8 @@ export interface RunOptions {
   isCancelled?: () => boolean;
   /** Called with the process that is about to run - the main process keeps it so it can be killed. */
   onSpawn?: (child: SpawnLike) => void;
+  /** The interface language - the log lines follow it. */
+  lang?: Lang;
   /** Injection point for the tests. */
   spawnFn?: SpawnFn;
 }
@@ -164,6 +167,7 @@ function runOne(
   spawnFn: SpawnFn,
   isCancelled?: () => boolean,
   onSpawn?: (child: SpawnLike) => void,
+  lang: Lang = DEFAULT_LANG,
 ): Promise<OneResult> {
   return new Promise((resolve) => {
     let settled = false;
@@ -207,7 +211,7 @@ function runOne(
       // A killed process reports an error - that is a cancellation, not a
       // broken upgrade.
       if (isCancelled?.()) {
-        settle({ ok: false, code: null, error: '已取消', cancelled: true });
+        settle({ ok: false, code: null, error: t(lang, 'run.canceled'), cancelled: true });
         return;
       }
       settle({ ok: false, code: null, error: describe(err), cancelled: false });
@@ -218,7 +222,7 @@ function runOne(
     // run must NOT wait for that pipe.
     child.on('exit', (code: number | null) => {
       if (!isCancelled?.()) return;
-      settle({ ok: false, code, error: '已取消', cancelled: true });
+      settle({ ok: false, code, error: t(lang, 'run.canceled'), cancelled: true });
     });
 
     child.on('close', (code: number | null) => {
@@ -226,7 +230,7 @@ function runOne(
       if (outBuffer) onOutput('stdout', outBuffer);
       if (errBuffer) onOutput('stderr', errBuffer);
       if (isCancelled?.()) {
-        settle({ ok: false, code, error: '已取消', cancelled: true });
+        settle({ ok: false, code, error: t(lang, 'run.canceled'), cancelled: true });
         return;
       }
       // A negative exit code (winget: no installer available) is a FAILURE.
@@ -297,6 +301,7 @@ export function createRunController(): RunController {
  */
 export async function runItems(items: RunItem[], options: RunOptions): Promise<RunSummary> {
   const spawnFn = options.spawnFn ?? defaultSpawn;
+  const lang = options.lang ?? DEFAULT_LANG;
   let ok = 0;
   let failed = 0;
   let cancelled = 0;
@@ -314,7 +319,7 @@ export async function runItems(items: RunItem[], options: RunOptions): Promise<R
           label: items[j].label,
           ok: false,
           code: null,
-          error: '已取消，未执行',
+          error: t(lang, 'run.canceledNotExecuted'),
           cancelled: true,
         });
       }
@@ -336,6 +341,7 @@ export async function runItems(items: RunItem[], options: RunOptions): Promise<R
       spawnFn,
       options.isCancelled,
       options.onSpawn,
+      lang,
     );
 
     if (result.cancelled) cancelled += 1;
@@ -348,7 +354,9 @@ export async function runItems(items: RunItem[], options: RunOptions): Promise<R
     // is the only place where the user sees this, there is no console to read.
     let why = result.error;
     if (!result.cancelled && !result.ok && item.kind === 'pip') {
-      why = explainPipFailure(result.output ?? '', { pythonLabel: item.envLabel }) || result.error;
+      why =
+        explainPipFailure(result.output ?? '', { pythonLabel: item.envLabel }, lang) ||
+        result.error;
     }
 
     options.onEvent({

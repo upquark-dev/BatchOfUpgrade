@@ -63,6 +63,12 @@ foreach ($c in [D]::Children($h)) {
 Write-Output ('CHILDREN=' + $lines.Count + ' button=' + $button)
 
 if ($button -eq [IntPtr]::Zero) { Write-Output 'NO_BUTTON'; exit 3 }
-# BM_CLICK
-[D]::SendMessageW($button, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+# BM_CLICK - the click can be swallowed while the dialog is still opening, so
+# it is repeated until the dialog is really gone (the judge would otherwise
+# wait for a promise that never resolves).
+for ($i = 0; $i -lt 12; $i++) {
+  [D]::SendMessageW($button, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+  Start-Sleep -Milliseconds 700
+  if (-not [D]::IsWindowVisible($h)) { break }
+}
 Write-Output ('CLICKED:' + $ButtonText)

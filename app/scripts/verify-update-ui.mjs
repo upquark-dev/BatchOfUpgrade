@@ -86,11 +86,19 @@ const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 env.BATCHOFUPGRADE_UPDATE_URL = manifestUrl;
 
-const app = spawn(EXE, [`--remote-debugging-port=${CDP_PORT}`], {
-  cwd: path.dirname(EXE),
-  env,
-  stdio: 'ignore',
-});
+// An own user data folder: the app must not read (or write) the settings of
+// the real installation - a language chosen there would leak into the result.
+const USER_DATA = path.join(ROOT, 'tmp', 'verify-update-ui-appdata');
+
+const app = spawn(
+  EXE,
+  [`--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${USER_DATA}`],
+  {
+    cwd: path.dirname(EXE),
+    env,
+    stdio: 'ignore',
+  },
+);
 
 /** The renderer page of the running app. */
 async function page() {

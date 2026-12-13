@@ -209,7 +209,7 @@ if (!fs.existsSync(EXE)) {
 } else {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = spawn(EXE, [`--remote-debugging-port=${PORT}`], {
+  const app = spawn(EXE, [`--remote-debugging-port=${PORT}`, `--user-data-dir=${path.join(ROOT, 'tmp', 'verify-ondisk-appdata')}`], {
     cwd: path.dirname(EXE),
     env,
     stdio: 'ignore',

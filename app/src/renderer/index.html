@@ -10,39 +10,53 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <!--
+      Every visible text carries a data-i18n key: the renderer replaces it with
+      the word of the chosen language (see renderer.js). The Chinese text that
+      is written here is only the fallback for the moment before the dictionary
+      arrives - it never survives the first render.
+    -->
     <nav class="tabbar">
-      <button class="tab active" data-tab="winget">winget</button>
-      <button class="tab" data-tab="npm">npm</button>
-      <button class="tab" data-tab="pip">Python package</button>
-      <button id="openSettings" class="tab settings-tab">设置</button>
+      <button class="tab active" data-tab="winget" data-i18n="tab.winget">winget</button>
+      <button class="tab" data-tab="npm" data-i18n="tab.npm">npm</button>
+      <button class="tab" data-tab="pip" data-i18n="tab.pip">Python 包</button>
+      <button id="openSettings" class="tab settings-tab" data-i18n="tab.settings">设置</button>
     </nav>
 
     <header class="topbar">
-      <button id="rescan" class="btn">重新扫描</button>
+      <button id="rescan" class="btn" data-i18n="btn.rescan">重新扫描</button>
       <label class="inline">
-        <input type="checkbox" id="includeUnknown" />含未知版本 (--include-unknown)
+        <input type="checkbox" id="includeUnknown" /><span data-i18n="label.includeUnknown"
+          >含未知版本 (--include-unknown)</span
+        >
       </label>
-      <span id="status" class="status">准备中…</span>
+      <span id="status" class="status" data-i18n="status.preparing">准备中…</span>
     </header>
 
     <div id="envRow" class="envrow hidden">
       <div class="envline">
-        <span class="envlabel">Python 环境：</span>
+        <span class="envlabel" data-i18n="env.label">Python 环境：</span>
         <span id="envList" class="envlist"></span>
-        <span id="envHint" class="hint">勾选环境后自动扫描其过期包</span>
+        <span id="envHint" class="hint" data-i18n="env.hint">勾选环境后自动扫描其过期包</span>
       </div>
       <div class="envline">
-        <span class="envlabel">PyPI 源：</span>
+        <span class="envlabel" data-i18n="index.label">PyPI 源：</span>
         <span id="indexList" class="envlist"></span>
         <span id="indexHint" class="hint"></span>
       </div>
     </div>
 
     <div class="filterbar">
-      <label for="filter">筛选</label>
-      <input id="filter" type="search" placeholder="按名称 / 包 ID 过滤" autocomplete="off" />
-      <button id="clearFilter" class="btn">清除</button>
-      <span class="hint">回车或输入即过滤</span>
+      <label for="filter" data-i18n="filter.label">筛选</label>
+      <input
+        id="filter"
+        type="search"
+        data-i18n-placeholder="filter.placeholder"
+        placeholder="按名称 / 包 ID 过滤"
+        autocomplete="off"
+      />
+      <button id="clearFilter" class="btn" data-i18n="btn.clear">清除</button>
+      <span class="hint" data-i18n="filter.hint">回车或输入即过滤</span>
     </div>
 
     <main class="tablewrap">
@@ -50,49 +64,54 @@
         <thead id="gridHead"></thead>
         <tbody id="rows"></tbody>
       </table>
-      <p id="empty" class="empty hidden">没有可升级的软件</p>
+      <p id="empty" class="empty hidden" data-i18n="empty.none">没有可升级的软件</p>
     </main>
 
     <div class="selbar">
-      <button id="selectAll" class="btn">全选</button>
-      <button id="selectNone" class="btn">全不选</button>
-      <button id="invert" class="btn">反选</button>
+      <button id="selectAll" class="btn" data-i18n="btn.selectAll">全选</button>
+      <button id="selectNone" class="btn" data-i18n="btn.selectNone">全不选</button>
+      <button id="invert" class="btn" data-i18n="btn.invert">反选</button>
       <span id="selCount" class="count">已选 0 个</span>
-      <span class="hint">（三个选项卡累计，生成时一起写入脚本）</span>
+      <span class="hint" data-i18n="sel.hint">（三个选项卡累计，生成时一起写入脚本）</span>
     </div>
 
     <section class="options">
       <div class="row">
         <label class="inline"
-          ><input type="radio" name="mode" value="silent" checked />静默（自动接受协议，无提示）</label
+          ><input type="radio" name="mode" value="silent" checked /><span data-i18n="mode.silent"
+            >静默（自动接受协议，无提示）</span
+          ></label
         >
         <label class="inline"
-          ><input type="radio" name="mode" value="interactive" />交互（可能有 EULA / 重启提示）</label
+          ><input type="radio" name="mode" value="interactive" /><span data-i18n="mode.interactive"
+            >交互（可能有 EULA / 重启提示）</span
+          ></label
         >
       </div>
-    <div class="row">
-      <label for="outPath">输出基础名：</label>
-      <input id="outPath" type="text" value="BatchOfUpgrade" spellcheck="false" />
-      <span id="outHint" class="hint"></span>
-    </div>
-    <div class="row">
-      <button id="preview" class="btn">预览脚本</button>
-      <button id="generate" class="btn primary">生成批处理脚本</button>
-      <button id="openFolder" class="btn">打开生成位置</button>
-      <span class="hint">仅生成脚本，不执行安装。</span>
-    </div>
-    <div class="row">
-      <button id="runNow" class="btn danger" disabled>立即升级所选</button>
-      <span class="hint"
-        >在程序内直接执行（静默模式），逐包实时输出；需要 EULA / 重启交互时请用生成的脚本。</span
-      >
-    </div>    </section>
+      <div class="row">
+        <label for="outPath" data-i18n="out.label">输出基础名：</label>
+        <input id="outPath" type="text" value="BatchOfUpgrade" spellcheck="false" />
+        <span id="outHint" class="hint"></span>
+      </div>
+      <div class="row">
+        <button id="preview" class="btn" data-i18n="btn.preview">预览脚本</button>
+        <button id="generate" class="btn primary" data-i18n="btn.generate">生成批处理脚本</button>
+        <button id="openFolder" class="btn" data-i18n="btn.openFolder">打开生成位置</button>
+        <span class="hint" data-i18n="options.hint">仅生成脚本，不执行安装。</span>
+      </div>
+      <div class="row">
+        <button id="runNow" class="btn danger" disabled data-i18n="btn.runNow">立即升级所选</button>
+        <span class="hint" data-i18n="options.runHint"
+          >在程序内直接执行（静默模式），逐包实时输出；需要 EULA / 重启交互时请用生成的脚本。</span
+        >
+      </div>
+    </section>
 
     <div id="modal" class="modal hidden">
       <div class="modal-box">
         <div class="modal-head">
-          <span>脚本预览（未写入）</span>
-          <button id="closeModal" class="btn">关闭</button>
+          <span data-i18n="modal.previewTitle">脚本预览（未写入）</span>
+          <button id="closeModal" class="btn" data-i18n="btn.close">关闭</button>
         </div>
         <pre id="modalText"></pre>
       </div>
@@ -101,10 +120,10 @@
     <div id="runModal" class="modal hidden">
       <div class="modal-box">
         <div class="modal-head">
-          <span>升级执行日志</span>
+          <span data-i18n="modal.runTitle">升级执行日志</span>
           <div class="head-actions">
-            <button id="stopRun" class="btn danger">停止</button>
-            <button id="closeRun" class="btn">关闭</button>
+            <button id="stopRun" class="btn danger" data-i18n="btn.stop">停止</button>
+            <button id="closeRun" class="btn" data-i18n="btn.close">关闭</button>
           </div>
         </div>
         <pre id="runText"></pre>
@@ -114,20 +133,32 @@
     <div id="settingsModal" class="modal hidden">
       <div class="modal-box settings-box">
         <div class="modal-head">
-          <span>设置</span>
-          <button id="closeSettings" class="btn">关闭</button>
+          <span data-i18n="settings.title">设置</span>
+          <button id="closeSettings" class="btn" data-i18n="btn.close">关闭</button>
         </div>
         <div class="settings-body">
           <section class="settings-section">
-            <h3>更新</h3>
+            <h3 data-i18n="settings.language">语言</h3>
             <div class="settings-row">
-              <span class="settings-label">程序更新</span>
-              <button id="checkUpdate" class="btn">检查更新</button>
+              <span class="settings-label" data-i18n="settings.languageLabel">界面语言</span>
+              <label class="inline"
+                ><input type="radio" name="lang" value="zh" /><span>中文</span></label
+              >
+              <label class="inline"
+                ><input type="radio" name="lang" value="en" /><span>English</span></label
+              >
+            </div>
+          </section>
+          <section class="settings-section">
+            <h3 data-i18n="settings.updates">更新</h3>
+            <div class="settings-row">
+              <span class="settings-label" data-i18n="settings.updateLabel">程序更新</span>
+              <button id="checkUpdate" class="btn" data-i18n="btn.checkUpdate">检查更新</button>
             </div>
             <div class="settings-row">
               <span id="updateStatus" class="updatestatus hidden"></span>
             </div>
-            <p class="hint">
+            <p class="hint" data-i18n="settings.updateHint">
               发现新版本时会弹系统对话框提示；下载和安装都要你亲自确认，不会偷偷替换程序。
             </p>
           </section>
@@ -138,7 +169,7 @@
     <div id="scanModal" class="modal hidden">
       <div class="scanmodal-box" role="status" aria-live="polite">
         <div class="spinner" aria-hidden="true"></div>
-        <p>扫描中，请耐心等待！</p>
+        <p data-i18n="scan.hint">扫描中，请耐心等待！</p>
       </div>
     </div>
 

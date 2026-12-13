@@ -179,7 +179,7 @@ async function step3_windowIcon() {
   // code that set the icon).
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  const child = spawn(exe, [], {
+  const child = spawn(exe, [`--user-data-dir=${path.resolve(APP_DIR, '..', 'tmp', 'verify-icon-appdata')}`], {
     cwd: path.dirname(exe),
     env,
     stdio: 'ignore',

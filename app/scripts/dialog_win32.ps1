@@ -67,8 +67,14 @@ if ($Path -ne '') {
   Start-Sleep -Milliseconds 400
   Write-Output ('EDIT_TEXT=' + [C]::Txt($edit))
   if ($button -ne [IntPtr]::Zero) {
-    # BM_CLICK
-    [C]::SendMessageW($button, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    # BM_CLICK - the click can be swallowed while the dialog is still opening,
+    # so it is repeated until the dialog is really gone. Without that the
+    # judge would wait for the generate promise forever.
+    for ($i = 0; $i -lt 12; $i++) {
+      [C]::SendMessageW($button, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+      Start-Sleep -Milliseconds 700
+      if (-not [C]::IsWindowVisible($h)) { break }
+    }
     Write-Output 'CLICKED_SAVE'
   } else {
     Write-Output 'NO_SAVE_BUTTON'

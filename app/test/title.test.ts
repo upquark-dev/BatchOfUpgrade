@@ -13,11 +13,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BASE_TITLE, TITLE_SUFFIX, windowTitle } from '../src/main/title.js';
+import { BASE_TITLE, TITLE_SUFFIX, baseTitle, windowTitle } from '../src/main/title.js';
 
 test('the title carries the version of the build', () => {
   assert.equal(windowTitle('1.0.0'), 'BatchOfUpgrade 1.0.0 · 升级脚本生成器');
   assert.equal(windowTitle('1.2.3'), 'BatchOfUpgrade 1.2.3 · 升级脚本生成器');
+});
+
+test('the title follows the interface language', () => {
+  assert.equal(windowTitle('1.0.0', 'en'), 'BatchOfUpgrade 1.0.0 · Upgrade Script Generator');
+  assert.equal(windowTitle('1.0.0', 'zh'), 'BatchOfUpgrade 1.0.0 · 升级脚本生成器');
+  assert.equal(baseTitle('en'), 'BatchOfUpgrade · Upgrade Script Generator');
+  assert.equal(baseTitle('zh'), BASE_TITLE);
 });
 
 test('a missing version leaves no dangling separator behind', () => {
