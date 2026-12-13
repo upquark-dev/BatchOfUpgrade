@@ -6,7 +6,7 @@
  *   1. compile the TypeScript sources (tsc)
  *   2. run the test suite (node --test out/test) - a failing suite aborts the build
  *   3. assemble the portable folder from node_modules/electron/dist
- *   4. publish it as <project root>/dist/BatchOfUpgrade (+ 说明.txt)
+ *   4. publish it as <project root>/dist/BatchOfUpgrade (+ README.txt)
  *
  * electron-builder is deliberately NOT used: it downloads winCodeSign / nsis from
  * GitHub, which is unreliable on this network. Assembling the folder by hand needs
@@ -212,7 +212,12 @@ function assemble(target) {
   // folder (Windows Defender SmartScreen blocks an unsigned program that
   // carries that mark) and then starts the program.
   fs.copyFileSync(path.join(APP_DIR, 'scripts', 'Start.cmd'), path.join(target, 'Start.cmd'));
-  fs.writeFileSync(path.join(target, '说明.txt'), README, 'utf8');
+  // The instruction file next to the program.
+  // The name is ASCII on purpose: the release archive carries no UTF-8 flag
+  // for the file names, so a Chinese name would be garbled on a Windows
+  // whose code page is not Chinese. The content keeps Chinese and gets a BOM
+  // - that is what Notepad expects.
+  fs.writeFileSync(path.join(target, 'README.txt'), `\uFEFF${README}`, 'utf8');
   return true;
 }
 
