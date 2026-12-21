@@ -195,6 +195,13 @@ const zh = {
   'dlg.startUpgrade': '开始升级',
   'dlg.cancel': '取消',
 
+  // --- the result of an in-app upgrade -----------------------------------------
+  'dlg.runTitle': '升级结束',
+  'dlg.runSummary': '成功 {ok} 个，失败 {failed} 个，取消 {cancelled} 个，共 {total} 个',
+  'dlg.runFailedItem': '· {label}：{error}',
+  'dlg.runNoFailures': '没有失败的对象。',
+  'run.reasonWithCode': '{reason}（{code}）',
+
   // --- errors the renderer shows ------------------------------------------------
   'err.selectOne': '请至少选择一个软件',
   'err.runBusy': '已有升级正在执行，请先等待结束或停止',
@@ -405,6 +412,12 @@ const en: Record<MessageKey, string> = {
     'Please save the programs you are using; errors during the upgrade show up in the log panel.',
   'dlg.startUpgrade': 'Start the upgrade',
   'dlg.cancel': 'Cancel',
+
+  'dlg.runTitle': 'Upgrade finished',
+  'dlg.runSummary': '{ok} succeeded, {failed} failed, {cancelled} canceled, {total} in total',
+  'dlg.runFailedItem': '- {label}: {error}',
+  'dlg.runNoFailures': 'Nothing failed.',
+  'run.reasonWithCode': '{reason} ({code})',
 
   'err.selectOne': 'Please pick at least one package',
   'err.runBusy': 'An upgrade is already running - wait for it to finish or stop it',

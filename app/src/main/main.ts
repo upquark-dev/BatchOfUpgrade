@@ -23,6 +23,7 @@ import { detectPip, findPythons } from './pip.js';
 import { buildScripts, writeScripts } from './generate.js';
 import { validateMode } from './commands.js';
 import { buildRunItems, createRunController, runItems, type RunController, type RunItem } from './runner.js';
+import { runResultDialog, type RunCounts, type RunFailure } from './runResult.js';
 import { SOURCE_KINDS, findPipIndex, PIP_INDEXES, type Package, type PythonEnv, type SourceKind } from './packages.js';
 import { deriveBaseName, assetPath, resolveAppRoot, resolveUserPath } from './paths.js';
 import { initialLang, settingsFilePath, writeLang } from './settings.js';
@@ -117,6 +118,55 @@ async function messageBox(
     return dialog.showMessageBox(mainWindow, options);
   }
   return dialog.showMessageBox(options);
+}
+
+/**
+ * Why a package failed - the same information the log panel shows, in one line.
+ *
+ * Windows reports the exit status as an unsigned 32 bit value, so a failure
+ * like -1978335212 arrives as 2316632084 - it is shown signed, the way the
+ * package manager reported it.
+ */
+function failureReason(
+  error: string,
+  code: number | null,
+  lines: string[] | undefined,
+): string {
+  const codeText =
+    code === null || code === undefined
+      ? t(currentLang, 'run.noExitCode')
+      : t(currentLang, 'run.exitCode', {
+          code: code > 2147483647 ? code - 4294967296 : code,
+        });
+  if (error) return error;
+  // npm reports only an exit code - the last lines of its output say more.
+  const tail = (lines ?? [])
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(-2)
+    .join(' ');
+  if (!tail) return codeText;
+  const short = tail.length > 120 ? `${tail.slice(0, 117)}...` : tail;
+  return t(currentLang, 'run.reasonWithCode', { reason: short, code: codeText });
+}
+
+/**
+ * The result of an in-app upgrade.
+ *
+ * The failures used to live only in the log panel - the user had to scroll
+ * through the output to find out which packages did not make it. The dialog
+ * names them.
+ */
+async function showRunResult(counts: RunCounts, failures: RunFailure[]): Promise<void> {
+  if (!counts.total) return;
+  const box = runResultDialog(counts, failures, currentLang);
+  await messageBox({
+    type: box.type,
+    title: box.title,
+    message: box.message,
+    detail: box.detail,
+    buttons: box.buttons,
+  });
 }
 
 /**
@@ -501,8 +551,33 @@ function registerIpc(): void {
       clearTimeout(pendingTimer);
       pendingTimer = null;
     }
+
+    // The failures are collected HERE: they are what the result dialog names.
+    // The output of every package is kept as well - a failure without an
+    // explanation (npm reports only an exit code) still says what happened.
+    const failures: RunFailure[] = [];
+    const output: Record<string, string[]> = {};
+    let counts: RunCounts = { ok: 0, failed: 0, cancelled: 0, total: run.items.length };
+
     void runItems(run.items, {
       onEvent: (event) => {
+        if (event.type === 'output') {
+          (output[event.key] ??= []).push(event.text);
+        } else if (event.type === 'done') {
+          if (!event.ok && !event.cancelled) {
+            failures.push({
+              label: event.label,
+              error: failureReason(event.error, event.code, output[event.key]),
+            });
+          }
+        } else if (event.type === 'summary') {
+          counts = {
+            ok: event.ok,
+            failed: event.failed,
+            cancelled: event.cancelled,
+            total: event.total,
+          };
+        }
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('upgrade-event', event);
         }
@@ -515,6 +590,7 @@ function registerIpc(): void {
     }).then(() => {
       run.controller.child = null;
       if (activeRun === run) activeRun = null;
+      void showRunResult(counts, failures);
     });
     return { running: true };
   });

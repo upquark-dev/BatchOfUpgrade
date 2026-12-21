@@ -1,7 +1,7 @@
 {
   "name": "batchofupgrade",
   "productName": "BatchOfUpgrade",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
   "description": "BatchOfUpgrade - 软件升级脚本生成器（扫描 winget 可升级项并生成升级批处理）",
   "author": "BatchOfUpgrade",
@@ -16,6 +16,7 @@
     "verify:defects": "npm run build && node scripts/verify-defects.mjs",
     "verify:ondisk": "npm run build && node scripts/verify-ondisk.mjs",
     "verify:runner": "npm run build && node scripts/verify-runner.mjs",
+    "verify:failures": "npm run build && node scripts/verify-failures.mjs",
     "verify:npm": "node scripts/verify-npm-e2e.mjs",
     "verify:icon": "node scripts/verify-icon.mjs",
     "verify:scan": "node scripts/verify-scan-hint.mjs",
